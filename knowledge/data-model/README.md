@@ -10,8 +10,8 @@ Use either format, or both. Put the files directly in this folder.
 
 | File | How entity names are found |
 |------|----------------------------|
-| `docs/data-model/*.sql` | Every `CREATE TABLE [IF NOT EXISTS] [schema.]["]name["]` statement. |
-| `docs/data-model/data-model.md` | Every heading of the form `## name` or `### name`, where the name matches `[a-z][a-z0-9_]*`. Backticks around the name are optional. |
+| `knowledge/data-model/*.sql` | Every `CREATE TABLE [IF NOT EXISTS] [schema.]["]name["]` statement. |
+| `knowledge/data-model/data-model.md` | Every heading of the form `## name` or `### name`, where the name matches `[a-z][a-z0-9_]*`. Backticks around the name are optional. |
 
 Names compare case-insensitively. A schema prefix is dropped: `library.book` is the entity `book`.
 

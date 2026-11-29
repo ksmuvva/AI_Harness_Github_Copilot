@@ -1,6 +1,6 @@
 ---
 name: write-user-story
-description: Helps a person turn rough notes or a ticket into a user story file in this repository's format, with stable acceptance criterion ids, given/when/then wording, observable results, an explicit out-of-scope list, entities checked against the data model and open questions listed. Use on a maintenance branch (stories/...) when the user asks to write, draft, tidy or review a story in user-stories/. Never use it on a story branch.
+description: Helps a person turn rough notes or a ticket into a user story file in this repository's format, with stable acceptance criterion ids, given/when/then wording, observable results, an explicit out-of-scope list, entities checked against the data model and open questions listed. Use on a maintenance branch (stories/...) when the user asks to write, draft, tidy or review a story in knowledge/user-stories/. Never use it on a story branch.
 ---
 
 # Write a user story
@@ -9,16 +9,16 @@ A story file is the whole specification the builder agent works from. Whatever i
 
 ## 1. Check where you are
 
-Run `git branch --show-current`. Story files are edited only on a maintenance branch such as `stories/<topic>`. On a `story/...` branch, stop: `user-stories/` is protected there. Ask the user to switch.
+Run `git branch --show-current`. Story files are edited only on a maintenance branch such as `stories/<topic>`. On a `story/...` branch, stop: `knowledge/user-stories/` is protected there. Ask the user to switch.
 
 ## 2. Get the inputs
 
 - **The id.** The user supplies it: the ticket key, copied exactly (`CSX-<n>`), or `T-<n>` for a technical task such as scaffolding or CI. Never make up an id or reuse one.
-- **The draft.** Notes, a pasted ticket or an existing `user-stories/<ID>.md`.
-- **The format.** Read `user-stories/_TEMPLATE.md` and `user-stories/README.md`.
-- **The data model.** Read `docs/data-model/` for the entities the draft mentions.
+- **The draft.** Notes, a pasted ticket or an existing `knowledge/user-stories/<ID>.md`.
+- **The format.** Read `knowledge/user-stories/_TEMPLATE.md` and `knowledge/user-stories/README.md`.
+- **The data model.** Read `knowledge/data-model/` for the entities the draft mentions.
 
-## 3. Write `user-stories/<ID>.md`
+## 3. Write `knowledge/user-stories/<ID>.md`
 
 ```markdown
 ---
@@ -70,7 +70,7 @@ List what a reasonable reader might assume is included: neighbouring operations 
 
 ### Entities
 
-`entities` names every data-model entity the story reads or writes, `[]` if none. Check each name, and every column the ACs mention, against `docs/data-model/`. If an AC needs a table or column that is not in the model, do not add it to the model here as a side effect: list it under "Open questions" and tell the author that the data model owner has to change the model first.
+`entities` names every data-model entity the story reads or writes, `[]` if none. Check each name, and every column the ACs mention, against `knowledge/data-model/`. If an AC needs a table or column that is not in the model, do not add it to the model here as a side effect: list it under "Open questions" and tell the author that the data model owner has to change the model first.
 
 ### Open questions
 
@@ -89,4 +89,4 @@ Run `node harness/check.mjs lint-stories`. For a draft the lint checks only the 
 - "Open questions" is `- (none)`;
 - every entity exists in the data model.
 
-Tell the author which of these still fail, list the open questions, and say what a code owner needs to see before setting `ready`. Change no file outside `user-stories/`.
+Tell the author which of these still fail, list the open questions, and say what a code owner needs to see before setting `ready`. Change no file outside `knowledge/user-stories/`.

@@ -2,7 +2,7 @@
 
 Short pairs in a library-lending domain (book, member, loan). The story ids are illustrative. In each pair the "wrong" version is the kind of change that looks helpful and is still rejected.
 
-The snippets are cut down to show scope, not house style. `.github/instructions/api.instructions.md` governs how endpoints are laid out and how results and errors are returned.
+The snippets are cut down to show scope. They still return results and errors the way `.github/instructions/api.instructions.md` requires (DTO records, `TypedResults`, ProblemDetails), because samples get copied.
 
 ## 1. Only "create" was asked for
 
@@ -23,7 +23,7 @@ app.MapPost("/books", (NewBook body, BookStore store) =>
 {
     var book = new Book(Guid.NewGuid(), body.Title, body.Isbn);
     store.Add(book);
-    return Results.Created($"/books/{book.Isbn}", book);
+    return TypedResults.Created($"/books/{book.Id}", new BookResponse(book.Id, book.Title, book.Isbn));
 });
 ```
 
@@ -37,11 +37,11 @@ Wrong: the column is invented, with a guessed name and type.
 ALTER TABLE book ADD COLUMN shelf_location text;
 ```
 
-Right: no migration and no entity change. The trace records the gap and work stops.
+Right: no migration and no entity change. The plan records the gap and work stops.
 
 ```markdown
 ## Questions
-- AC1 needs the shelf a book is kept on, but `book` in docs/data-model has no such column. Should the data model gain one (name, type, nullability), or does the value come from elsewhere?
+- AC1 needs the shelf a book is kept on, but `book` in knowledge/data-model has no such column. Should the data model gain one (name, type, nullability), or does the value come from elsewhere?
 ```
 
 ## 3. An abstraction for one caller
@@ -60,8 +60,10 @@ public sealed class BookLookupService(IBookRepository books) { /* forwards again
 Right: use what is there.
 
 ```csharp
-app.MapGet("/books/{isbn}", (string isbn, BookStore store) =>
-    store.FindByIsbn(isbn) is { } book ? Results.Ok(book) : Results.NotFound());
+app.MapGet("/books/{isbn}", Results<Ok<BookResponse>, ProblemHttpResult> (string isbn, BookStore store) =>
+    store.FindByIsbn(isbn) is { } book
+        ? TypedResults.Ok(new BookResponse(book.Id, book.Title, book.Isbn))
+        : TypedResults.Problem(title: "Book not found.", statusCode: StatusCodes.Status404NotFound));
 ```
 
 ## 4. Tidying the neighbours
@@ -84,7 +86,7 @@ Right: the diff is the AC and nothing else.
 +public record LoanResponse(Guid Id, Guid BookId, DateOnly DueOn);
 ```
 
-If the record really would read better under another name, or the registration needs a comment, say so in the report.
+The record stays unsealed because it was unsealed: sealing it is a change no AC asks for. If it really would read better under another name, or the registration needs a comment, say so in the report.
 
 ## 5. "It should work"
 
@@ -137,16 +139,16 @@ Wrong: a catch for an exception the in-memory store cannot throw, and a setting 
 ```csharp
 var maxLength = config.GetValue("Books:MaxTitleLength", 500);
 if (string.IsNullOrWhiteSpace(body.Title) || body.Title.Length > maxLength)
-    return Results.BadRequest();
+    return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Enter a title."] });
 try { store.Add(book); }
-catch (Exception ex) { logger.LogError(ex, "Add failed"); return Results.Problem(); }
+catch (Exception ex) { logger.LogError(ex, "Add failed"); return TypedResults.Problem(); }
 ```
 
 Right: the failure the AC names.
 
 ```csharp
 if (string.IsNullOrWhiteSpace(body.Title))
-    return Results.BadRequest();
+    return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Enter a title."] });
 store.Add(book);
 ```
 

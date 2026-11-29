@@ -24,7 +24,7 @@ jobs:
             echo "No solution file at the repository root yet. Nothing to test."
           fi
 
-      # Keep the version in step with docs/context/stack.md.
+      # Keep the version in step with knowledge/stack.md.
       - uses: actions/setup-dotnet@v4
         if: steps.solution.outputs.found == 'true'
         with:

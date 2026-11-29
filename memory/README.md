@@ -2,7 +2,7 @@
 
 A trace is the plan for one story. It maps every acceptance criterion to a test and to the files that will change. It is the link between the story and the code.
 
-- One file per story: `docs/traces/<ID>.md`.
+- One file per story: `memory/plans/<ID>.md`.
 - Copilot writes it with the `plan-story` skill, on the story branch, before any product code.
 - The developer reviews it and gives the go-ahead. Only then does Copilot implement.
 - The pull-request check reads it to decide which files the branch may change.
@@ -64,4 +64,4 @@ Do not close the second kind by deleting the bullet or by answering only in chat
 - Every AC in the story has a row, and the test named in it would fail without the change.
 - No row covers something the story does not ask for.
 - "Planned changes" is as narrow as the plan allows. A glob such as `src/**` defeats the `SCOPE` check.
-- No planned path is a protected path (`.github/`, `harness/`, `user-stories/`, `docs/data-model/`, `docs/context/`, `eval/`, `.vscode/`, `README.md`, the files directly under `docs/`, or any `AGENTS.md`).
+- No planned path is a protected path (`.github/`, `harness/`, `knowledge/user-stories/`, `knowledge/data-model/`, `knowledge/context/`, `eval/`, `.vscode/`, `README.md`, the files directly under `docs/`, or any `AGENTS.md`).

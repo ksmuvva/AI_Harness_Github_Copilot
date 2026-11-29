@@ -4,7 +4,7 @@ description: Keeps the generated OpenAPI document accurate for exactly the endpo
 ---
 # Keep the API document true
 
-The OpenAPI document is generated from the endpoints by the built-in generator (`Microsoft.AspNetCore.OpenApi`; versions in `docs/context/stack.md`). Your job is to make the endpoint metadata say what the endpoint really does. Document only endpoints that exist and that this story built or changed. Schemas come from the DTOs, and DTO fields trace back to `docs/data-model/`: the data model wins, so never document a field that is not there; a missing column is a question for the trace, not something to add.
+The OpenAPI document is generated from the endpoints by the built-in generator (`Microsoft.AspNetCore.OpenApi`; versions in `knowledge/stack.md`). Your job is to make the endpoint metadata say what the endpoint really does. Document only endpoints that exist and that this story built or changed. Schemas come from the DTOs, and DTO fields trace back to `knowledge/data-model/`: the data model wins, so never document a field that is not there; a missing column is a question for the plan, not something to add.
 
 ## 1. Is there a document at all?
 
@@ -33,7 +33,7 @@ group.MapGet("/{isbn}", GetByIsbn)
 | Tag | `WithTags` once on the group, the plural feature name |
 | Request schema | The request DTO record. Never an entity, never `object` |
 | Response schemas | The response DTO per success status; ProblemDetails for errors |
-| Status codes | Exactly the codes the handler can return. No more, no fewer |
+| Status codes | Exactly the codes a caller can receive: those the handler returns, plus 401 and 403 on an endpoint that requires authorisation. No more, no fewer |
 
 How status codes get into the document:
 
@@ -52,7 +52,7 @@ If the story removed or changed an endpoint, the document changes with it automa
 
 ## 3. Check the generated document
 
-Web tools and command-line HTTP clients are off in this harness, so a test is the only way to check the document. Write this test only when an AC states something about the API document, and give it that AC's token. Otherwise add no test and say in the end report that the document was not checked.
+Command-line HTTP clients (`curl` and the like) are off in this harness, so a test is the way to check the document. Write this test only when an AC states something about the API document, and give it that AC's token. Otherwise add no test and say in the end report that the document was not checked.
 
 ```csharp
 [Fact]
@@ -66,7 +66,7 @@ public async Task OpenApi_document_describes_the_book_lookup()
 
     Assert.Equal("GetBookByIsbn", operation.GetProperty("operationId").GetString());
     var statuses = operation.GetProperty("responses").EnumerateObject().Select(r => r.Name).Order().ToArray();
-    Assert.Equal(new[] { "200", "404" }, statuses);
+    Assert.Equal(new[] { "200", "401", "403", "404" }, statuses); // the endpoint requires the Librarian role
 }
 ```
 
@@ -83,14 +83,14 @@ Short, factual, one row per endpoint built or changed in this story. If the stor
 ### API
 | Method and route | Access | Request | Responses | AC |
 |------------------|--------|---------|-----------|----|
-| GET /books/{isbn} | Librarian | none | 200 BookResponse; 404 problem | AC1, AC2 |
+| GET /books/{isbn} | Librarian | none | 200 BookResponse; 401; 403; 404 problem | AC1, AC2 |
 
 BookResponse: id (uuid), title (string), isbn (string).
 OpenAPI: operation GetBookByIsbn, checked by OpenApi_document_describes_the_book_lookup.
 Not documented: nothing.
 ```
 
-- "Responses" lists every status the handler returns and nothing else.
+- "Responses" lists every status a caller can receive and nothing else.
 - "Not documented" names anything you could not make accurate and why (for example a `required` flag that needs a transformer). Write "nothing" only when that is true.
 - If no test checked the document, end the "OpenAPI" line with "not checked by a test" instead.
 - If the app has no OpenAPI document, replace the "OpenAPI" line with "OpenAPI: the app does not publish a document".

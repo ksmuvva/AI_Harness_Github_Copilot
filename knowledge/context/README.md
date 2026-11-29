@@ -18,7 +18,7 @@ This public template ships it empty, apart from `stack.md`. Add your own files i
 
 - Keep it short and factual. One fact per line or table row.
 - Write what is true now. Leave out history, discussion and plans.
-- Do not repeat the data model. Tables and columns live in `docs/data-model/`.
+- Do not repeat the data model. Tables and columns live in `knowledge/data-model/`.
 - Do not put requirements here. A requirement belongs in a story's acceptance criteria.
 - Do not put secrets, credentials or personal data here.
 

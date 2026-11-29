@@ -1,13 +1,17 @@
 # Third-party notices
 
-## Working principles
+## Working rules
 
-The harness asks the agent to follow four working principles: think before coding, do the simplest thing that satisfies the acceptance criterion, make surgical changes, and verify instead of assuming. They appear in `.github/copilot-instructions.md` and in the `working-principles` skill.
+The section "Working rules" in `.github/copilot-instructions.md` (the four rules: Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution) is reproduced word for word from the file `CLAUDE.md` in the public GitHub repository `forrestchang/andrej-karpathy-skills`, as published on its `main` branch on 29 November 2026. Only the heading level was changed.
 
-The principles are restated in this project's own words. The idea was informed by a public, MIT-labelled set of agent coding guidelines published on GitHub by the user `forrestchang` (commit `2c60614`). No text was copied from that repository.
+- Source: https://github.com/forrestchang/andrej-karpathy-skills
+- Licence: MIT, as declared in that repository's README. The repository contains no separate licence file, so there is no fuller notice to reproduce. Copyright remains with its authors.
+- The rules are derived from Andrej Karpathy's public observations on common mistakes made by coding models.
+
+The `working-principles` skill and its `examples.md` explain the same four rules in this project's own words. No other text was taken from that repository.
 
 ## Everything else
 
 Nothing else is vendored. The harness scripts in `harness/` use only the Node 20 standard library and have no npm or NuGet dependencies.
 
-The packages named in `harness/config.json` (`allowedPackages`) and the tools named in `docs/context/stack.md` are not distributed with this repository. They are fetched by the product build under their own licences when a story first uses them.
+The packages named in `harness/config.json` (`allowedPackages`) and the tools named in `knowledge/stack.md` are not distributed with this repository. They are fetched by the product build under their own licences when a story first uses them.

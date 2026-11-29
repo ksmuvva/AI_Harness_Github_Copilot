@@ -4,7 +4,7 @@ description: Maps entities with EF Core and Npgsql exactly as the authoritative 
 ---
 # EF Core with PostgreSQL, mapped from the data model
 
-Versions are in `docs/context/stack.md`. Schema facts come only from `docs/data-model/`. **The data model wins.** If a story needs a table, column, type, relationship, constraint or index that is not in the model, that is a question for the trace (skill `postgres-schema` shows how to write it), never something to add.
+Versions are in `knowledge/stack.md`. Schema facts come only from `knowledge/data-model/`. **The data model wins.** If a story needs a table, column, type, relationship, constraint or index that is not in the model, that is a question for the plan (skill `postgres-schema` shows how to write it), never something to add.
 
 ## 1. Map one entity exactly
 
@@ -71,14 +71,14 @@ Registered once: `builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(c
 ## 3. Migrations workflow
 
 1. Change the entity and its configuration to match the model.
-2. `dotnet ef migrations add <Name> --project src/<Data> --startup-project src/<Api>`, with a name that says what changed (`AddLoanTable`). The `dotnet ef` tool must already be available (`dotnet tool restore`). If it is not, stop and ask; do not install it.
+2. `dotnet ef migrations add <Name> --project src/<Data> --startup-project src/<Api>`, with a name that says what changed (`AddLoanTable`). The `dotnet ef` tool must already be available (`dotnet tool restore`, from the manifest `.config/dotnet-tools.json` that a code owner adds on a maintenance branch). If it is not, stop and say that the manifest is missing; do not install the tool.
 3. Read the migration's `Up` and `Down`.
 4. Print the SQL and read it: `dotnet ef migrations script <PreviousMigration> <Name> --project src/<Data> --startup-project src/<Api>`.
 5. Compare the SQL with the model, line by line: same table and column names, types, `NOT NULL`, keys and constraints; nothing extra; no drop or rename you did not intend. Risk review is in the `postgres-schema` skill.
 6. If it is wrong, `dotnet ef migrations remove`, fix the mapping and add it again. Do not hand-edit the generated files to make them match.
 7. Integration tests apply migrations to their own container (`Database.MigrateAsync()`), so a broken migration fails the tests. Do not run `dotnet ef database update` against a shared database.
 
-Migration files and the snapshot must be covered by "Planned changes" in the trace.
+Migration files and the snapshot must be covered by "Planned changes" in the plan.
 
 ## 4. Reading
 

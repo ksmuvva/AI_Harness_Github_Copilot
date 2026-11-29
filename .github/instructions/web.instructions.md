@@ -5,13 +5,13 @@ applyTo: "web/**"
 ---
 # Web conventions
 
-Versions are in `docs/context/stack.md`. Step-by-step help is in the `web-ui-accessibility` skill.
+Versions are in `knowledge/stack.md`. Step-by-step help is in the `web-ui-accessibility` skill.
 
 - Build only the screens, fields, buttons and messages that an acceptance criterion states. No extra columns, filters, sorting, paging, loading skeletons, toasts or settings.
 - Function components in `.tsx` with typed props. No class components, no `any`, no `@ts-ignore`, no non-null `!` to quiet the compiler.
 - No new UI, styling, form, state, routing or data-fetching libraries. The allow-list is in `harness/config.json`; if something seems missing, record a question.
 - All HTTP goes through the one API module (`web/src/api.ts` unless the project already has one elsewhere). Components never call `fetch` themselves. The module returns typed data and turns a ProblemDetails response into a typed error with its `errors` map.
-- The client shows only fields the API returns. API fields come from `docs/data-model/` through the API; the data model wins, and a field that is not there is a question, not something to add.
+- The client shows only fields the API returns. API fields come from `knowledge/data-model/` through the API; the data model wins, and a field that is not there is a question, not something to add.
 - Use native elements first: `<button>`, `<a href>`, `<label>`, `<input>`, `<select>`, `<table>`. No clickable `<div>` or `<span>`. Add ARIA only where no native element does the job.
 - Every form control has a visible `<label>` joined by `htmlFor`/`id` (use `useId`). A placeholder is not a label.
 - On a failed submit: each invalid field gets `aria-invalid="true"` and an error message element referenced by `aria-describedby`; focus moves to the first invalid field. Messages say how to fix the problem.

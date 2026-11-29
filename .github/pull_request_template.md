@@ -7,8 +7,9 @@ with what changed and why. Product paths (src, tests, web, db) must be untouched
 ## Story
 
 - Story ID: <!-- e.g. CSX-123; one story per pull request -->
-- Story file: `user-stories/<ID>.md`
-- Trace file: `docs/traces/<ID>.md`
+- Story file: `knowledge/user-stories/<ID>.md`
+- Plan file: `memory/plans/<ID>.md`
+- Note file: `memory/notes/<ID>.md`
 
 ## Acceptance criteria
 
@@ -19,9 +20,9 @@ List every AC in the story with the test that proves it. The test carries the to
 
 ## Checks
 
-- [ ] Questions answered: "Questions" in the trace file is `- (none)`.
+- [ ] Questions answered: "Questions" in the plan file is `- (none)`.
 - [ ] `harness-check` is green on this pull request.
-- [ ] Nothing outside the story: every changed file is covered by "Planned changes" in the trace, and no endpoint, field, screen, option, package or refactor was added that no AC asks for.
+- [ ] Nothing outside the story: every changed file is covered by "Planned changes" in the plan, and no endpoint, field, screen, option, package or refactor was added that no AC asks for.
 
 ## Notes for the reviewer
 
