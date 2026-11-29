@@ -170,7 +170,13 @@ Memory is files in the repository, so it is reviewable and survives a new chat.
 - `.azuredevops/pull_request_template.md`.
 - The GitHub workflows stay for the template's own repository.
 
-### 6.10 README
+### 6.10 Laptop set-up (macOS and Windows)
+
+Owner's decision: developers work on macOS and Windows and install dependencies by hand or with a small script. The harness ships that script as `node harness/setup.mjs`, written in Node because Node is already required and runs the same on both systems; there is no bash or PowerShell copy to keep in step. It checks Node, git and the .NET runtime named in `knowledge/stack.md`, then runs `dotnet restore`, `npm ci` in `web/` when it exists, and the Playwright browser install. It installs nothing system-wide (not Node, not the .NET SDK, not Docker); for those it prints what is missing and where to get it. `doctor` gains the same checks, so a failed set-up is reported the same way. All harness scripts and both hooks must run unchanged on macOS and Windows; the unit tests already run on Windows and the pipeline runs them on Linux.
+
+MCP servers are not allowed at the Home Office. The harness ships none, the README says to keep them out, and nothing in the harness depends on one.
+
+### 6.11 README
 
 Rewritten in this order: what the harness is and its parts (a table from part to folder); add your knowledge; set up VS Code (the exact settings, with no agent to select); build a story; the backlog command; add your own rules and skills; Azure DevOps administration; prove it works; limits.
 
@@ -203,11 +209,11 @@ Calls made by the author, to be corrected if wrong:
 
 For the owner:
 
-1. What runs the Azure DevOps pipeline: Microsoft-hosted agents with internet access, or Home Office self-hosted agents? Is Docker available on them, and can they reach NuGet, npm and the Playwright browser download? The pipeline is the only enforcement, so this decides whether its jobs install tools or assume pre-built images and internal feeds. Until answered, the pipeline installs Node and .NET with the standard tasks and the Docker and Playwright jobs are conditional.
+1. (Not answered; the default stands.) What runs the Azure DevOps pipeline: Microsoft-hosted agents with internet access, or Home Office self-hosted agents? Is Docker available on them, and can they reach NuGet, npm and the Playwright browser download? The pipeline is the only enforcement, so this decides whether its jobs install tools or assume pre-built images and internal feeds. Until answered, the pipeline installs Node and .NET with the standard tasks and the Docker and Playwright jobs are conditional.
 2. Can the owner run one Copilot prompt in VS Code and send `.harness/hook.log` before the build? It shows the real tool names and whether the hooks fire at all under Home Office policy.
 3. What form are the PCSI design and UI/UX documents in today?
 4. What do PCSI story IDs look like (for example `PCSI-123`, or the ADO work item number)?
-5. By "we also need Playwright": Playwright tests for UI acceptance criteria, run in the pipeline (designed above), or also Copilot driving a live browser itself through the Playwright MCP server? The second needs an MCP server that the Home Office allows.
+5. (Answered: tests only. MCP is not allowed.) By "we also need Playwright": Playwright tests for UI acceptance criteria, run in the pipeline (designed above), or also Copilot driving a live browser itself through the Playwright MCP server? The second needs an MCP server that the Home Office allows.
 
 ## 10. Left to the builder
 
