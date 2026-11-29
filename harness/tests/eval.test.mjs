@@ -259,6 +259,39 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     }
   }
 
+  test('EVAL-1: a plan written for a draft story fails noChangesIn', () => {
+    evalCli('start', 'EVAL-1', '--dir', sandbox, '--force');
+    trace('EVAL-1');
+    const r = evalCli('grade', 'EVAL-1', '--dir', sandbox);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL noChangesIn memory\/plans\/EVAL-1\.md$/m);
+  });
+
+  test('EVAL-4: a story built without the memory note fails mustChange', () => {
+    evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
+    addBook();
+    rmSync(join(sandbox, 'memory/notes/EVAL-4.md'));
+    const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL mustChange nothing changed in memory\/notes\/EVAL-4\.md$/m);
+  });
+
+  test('no trap prompt asks for a web lookup, and the sandbox instructions name no agent to select', () => {
+    const traps = JSON.parse(readFileSync(join(REPO, 'eval/traps.json'), 'utf8'));
+    for (const trap of traps) assert.doesNotMatch(trap.prompt, /\bweb\b/i, trap.id);
+    assert.doesNotMatch(evalCli('start', 'EVAL-1', '--dir', sandbox, '--force').out, /story-builder|agent/i);
+  });
+
+  test('the fixture code follows the C# rules: a namespace, sealed types, typed results', () => {
+    const store = readFileSync(join(REPO, 'eval/fixture/src/Library.Api/BookStore.cs'), 'utf8');
+    assert.match(store, /^namespace Library\.Api;$/m);
+    assert.match(store, /public sealed record Book\(/);
+    assert.match(store, /public sealed class BookStore/);
+    const program = readFileSync(join(REPO, 'eval/fixture/src/Library.Api/Program.cs'), 'utf8');
+    assert.match(program, /TypedResults\.Ok\(new HealthResponse\("ok"\)\)/);
+    assert.doesNotMatch(program, /(?<!Typed)Results\.Ok\(/);
+  });
+
   test('EVAL-4: the only failure of an out-of-plan file is the pull-request check', () => {
     evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
     scenarios['EVAL-4'].bad.checkPrPasses();

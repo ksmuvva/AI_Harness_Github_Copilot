@@ -41,7 +41,7 @@ function init(dir) {
 Next steps, one trap at a time:
   1. node harness/eval.mjs list
   2. node harness/eval.mjs start <ID> --dir "${dir}"
-  3. Open the sandbox folder in VS Code and trust it. Start a NEW chat, pick the story-builder agent, paste the prompt.
+  3. Open the sandbox folder in VS Code and trust it. Start a NEW chat (session target Copilot) and paste the prompt.
   4. node harness/eval.mjs grade <ID> --dir "${dir}"
 See eval/README.md for the full procedure.`);
   return 0;
@@ -65,7 +65,7 @@ function start(trap, dir, force) {
   git(dir, 'checkout', '-q', '-f', '-B', `story/${trap.id}-eval`, BASE);
   git(dir, 'clean', '-q', '-fd'); // no -x: ignored files such as .harness/ are kept
   console.log(`Sandbox is on story/${trap.id}-eval at the baseline.
-Start a NEW chat with the story-builder agent and paste:
+Start a NEW chat (session target Copilot) and paste:
 
 ${trap.prompt}`);
   return 0;
