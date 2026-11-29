@@ -72,9 +72,9 @@ ${s.questions}
 `;
 }
 
-function lint(over = {}, { file = 'user-stories/CSX-1.md', model = '## book\n\n## loan\n', text } = {}) {
+function lint(over = {}, { file = 'knowledge/user-stories/CSX-1.md', model = '## book\n\n## loan\n', text } = {}) {
   const root = tempDir();
-  if (model) write(root, 'docs/data-model/data-model.md', model);
+  if (model) write(root, 'knowledge/data-model/data-model.md', model);
   write(root, file, text ?? story(over));
   return lintStory(root, config, file).map((f) => f.code);
 }
@@ -185,9 +185,9 @@ test('branch parsing: story id, kinds and rejects', () => {
 test('entity discovery from .sql and data-model.md', () => {
   const root = tempDir();
   assert.equal(dataModelEntities(root, config).size, 0);
-  write(root, 'docs/data-model/README.md', '## not_counted\n');
+  write(root, 'knowledge/data-model/README.md', '## not_counted\n');
   assert.equal(dataModelEntities(root, config).size, 0);
-  write(root, 'docs/data-model/schema.sql', [
+  write(root, 'knowledge/data-model/schema.sql', [
     'CREATE TABLE book (id uuid primary key);',
     'create table if not exists library."Member" (id uuid);',
     'CREATE TABLE IF NOT EXISTS "loan" (id uuid);',
@@ -196,7 +196,7 @@ test('entity discovery from .sql and data-model.md', () => {
     '/* CREATE TABLE dropped (id uuid);',
     '   CREATE TABLE also_dropped (id uuid); */',
   ].join('\r\n'));
-  write(root, 'docs/data-model/data-model.md', '# Model\n## Overview\n## `reservation`\r\n### branch_office\n#### too_deep\n## two words\n');
+  write(root, 'knowledge/data-model/data-model.md', '# Model\n## Overview\n## `reservation`\r\n### branch_office\n#### too_deep\n## two words\n');
   assert.deepEqual([...dataModelEntities(root, config)].sort(), ['book', 'branch_office', 'fine', 'loan', 'member', 'reservation']);
 });
 
@@ -213,8 +213,8 @@ test('lintStory: a draft is only checked for name, status and sections', () => {
 
 test('lintStory: STORY_NAME', () => {
   assert.deepEqual(lint({ id: 'CSX-2' }), ['STORY_NAME']);
-  assert.deepEqual(lint({ id: 'ABC-1' }, { file: 'user-stories/ABC-1.md' }), ['STORY_NAME']);
-  assert.deepEqual(lint({ id: 'T-4' }, { file: 'user-stories/T-4.md' }), []);
+  assert.deepEqual(lint({ id: 'ABC-1' }, { file: 'knowledge/user-stories/ABC-1.md' }), ['STORY_NAME']);
+  assert.deepEqual(lint({ id: 'T-4' }, { file: 'knowledge/user-stories/T-4.md' }), []);
 });
 
 test('lintStory: STORY_STATUS', () => {

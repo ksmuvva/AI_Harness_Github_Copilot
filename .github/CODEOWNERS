@@ -1,16 +1,21 @@
 # Changes to these paths need a review from a code owner.
-# Pair this file with a ruleset on main that requires code-owner review.
+# On GitHub, pair this file with a ruleset on main that requires code-owner review.
+# On Azure DevOps this file is not read: set "automatically included reviewers" for the same paths (see README).
+/knowledge/        @ksmuvva
 /.github/          @ksmuvva
 /harness/          @ksmuvva
-/user-stories/     @ksmuvva
-/docs/data-model/  @ksmuvva
-/docs/context/     @ksmuvva
 /eval/             @ksmuvva
 /.vscode/          @ksmuvva
+/.azuredevops/     @ksmuvva
+/azure-pipelines.yml @ksmuvva
 /.gitattributes    @ksmuvva
 /.gitignore        @ksmuvva
 /AGENTS.md         @ksmuvva
 /README.md         @ksmuvva
 /docs/*.md         @ksmuvva
-/docs/traces/README.md  @ksmuvva
+/memory/README.md  @ksmuvva
 /THIRD-PARTY-NOTICES.md @ksmuvva
+/Directory.Build.props @ksmuvva
+/Directory.Packages.props @ksmuvva
+/NuGet.config      @ksmuvva
+/global.json       @ksmuvva

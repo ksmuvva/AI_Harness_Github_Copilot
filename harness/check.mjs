@@ -17,7 +17,7 @@ const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
 const REQUIRED_FILES = [
   '.github/copilot-instructions.md',
   '.github/hooks/harness.json',
-  '.github/agents/story-builder.agent.md',
+  'knowledge/README.md',
   'harness/config.json',
 ];
 // Built from parts so this source does not spell another assistant's name.

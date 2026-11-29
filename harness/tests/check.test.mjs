@@ -103,11 +103,11 @@ before(() => {
   write(template, 'harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
   write(template, '.gitattributes', '* text=auto eol=lf\n');
   write(template, '.gitignore', '.harness/\nTestResults/\n');
-  write(template, 'user-stories/README.md', 'Not a story.\n');
-  write(template, 'user-stories/_TEMPLATE.md', 'Not a story either.\n');
-  write(template, 'user-stories/CSX-1.md', story('CSX-1', 'ready'));
-  write(template, 'user-stories/CSX-3.md', story('CSX-3', 'draft'));
-  write(template, 'docs/data-model/data-model.md', '## book\n\n## loan\n');
+  write(template, 'knowledge/user-stories/README.md', 'Not a story.\n');
+  write(template, 'knowledge/user-stories/_TEMPLATE.md', 'Not a story either.\n');
+  write(template, 'knowledge/user-stories/CSX-1.md', story('CSX-1', 'ready'));
+  write(template, 'knowledge/user-stories/CSX-3.md', story('CSX-3', 'draft'));
+  write(template, 'knowledge/data-model/data-model.md', '## book\n\n## loan\n');
   commit(template, 'base');
 });
 
@@ -118,7 +118,7 @@ function work(files = {}) {
   const all = {
     'src/Api/Books/BookEndpoints.cs': '// endpoints\n',
     'tests/Api.Tests/BookTests.cs': TESTS,
-    'docs/traces/CSX-1.md': trace(),
+    'memory/plans/CSX-1.md': trace(),
     ...files,
   };
   for (const [file, text] of Object.entries(all)) if (text !== null) write(dir, file, text);
@@ -142,10 +142,10 @@ test('lint-stories passes on valid stories and skips README.md and _ files', () 
 });
 
 test('lint-stories reports the file and code of each finding', () => {
-  const dir = work({ 'user-stories/CSX-9.md': story('CSX-9', 'ready').replace('- Listing books', 'None.') });
+  const dir = work({ 'knowledge/user-stories/CSX-9.md': story('CSX-9', 'ready').replace('- Listing books', 'None.') });
   const r = check(dir, ['lint-stories']);
   assert.equal(r.code, 1);
-  assert.match(r.out, /^FAIL STORY_SCOPE user-stories\/CSX-9\.md: /m);
+  assert.match(r.out, /^FAIL STORY_SCOPE knowledge\/user-stories\/CSX-9\.md: /m);
   assert.match(r.out, /^FAILED \(1\)$/m);
 });
 
@@ -153,7 +153,7 @@ test('hash prints the story hash, stable across CRLF, and fails clearly for a mi
   const dir = work();
   const expected = storyHash(story('CSX-1', 'ready'));
   assert.equal(check(dir, ['hash', 'CSX-1']).out.trim(), expected);
-  write(dir, 'user-stories/CSX-1.md', story('CSX-1', 'ready').replace(/\n/g, '\r\n'));
+  write(dir, 'knowledge/user-stories/CSX-1.md', story('CSX-1', 'ready').replace(/\n/g, '\r\n'));
   assert.equal(check(dir, ['hash', 'CSX-1']).out.trim(), expected);
   const missing = check(dir, ['hash', 'CSX-404']);
   assert.equal(missing.code, 1);
@@ -167,10 +167,10 @@ test('pr passes on a compliant story branch (uncommitted work, --branch given)',
 });
 
 test('pr passes on a compliant story branch (committed work, branch read from git, CRLF story)', () => {
-  const dir = work({ 'docs/traces/CSX-1.md': null });
+  const dir = work({ 'memory/plans/CSX-1.md': null });
   git(dir, 'checkout', '-q', '-b', STORY_BRANCH);
   commit(dir, 'work');
-  write(dir, 'docs/traces/CSX-1.md', trace().replace(/\n/g, '\r\n'));
+  write(dir, 'memory/plans/CSX-1.md', trace().replace(/\n/g, '\r\n'));
   const r = check(dir, ['pr', '--base', 'main']);
   assert.equal(r.code, 0, r.out);
 });
@@ -192,11 +192,16 @@ test('pr: a maintenance branch may change stories and harness files', () => {
   const dir = work({
     'src/Api/Books/BookEndpoints.cs': null,
     'tests/Api.Tests/BookTests.cs': null,
-    'docs/traces/CSX-1.md': null,
-    'user-stories/CSX-3.md': story('CSX-3', 'ready'),
+    'memory/plans/CSX-1.md': null,
+    'knowledge/user-stories/CSX-3.md': story('CSX-3', 'ready'),
     '.github/copilot-instructions.md': 'rules\n',
   });
   assert.equal(pr(dir, 'stories/ready-csx-3').code, 0);
+});
+
+test('pr: a maintenance branch that changes a root build file fails MAINT_PRODUCT', () => {
+  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'Directory.Build.props': '<Project/>\n' });
+  assert.deepEqual(pr(dir, 'harness/tidy').codes, ['MAINT_PRODUCT']);
 });
 
 test('pr: MAINT_PRODUCT', () => {
@@ -207,12 +212,12 @@ test('pr: MAINT_PRODUCT', () => {
 });
 
 test('pr: a maintenance branch also lints the stories', () => {
-  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'user-stories/CSX-3.md': story('CSX-3', 'shipped') });
+  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'knowledge/user-stories/CSX-3.md': story('CSX-3', 'shipped') });
   assert.deepEqual(pr(dir, 'stories/edit').codes, ['STORY_STATUS']);
 });
 
 test('pr: STORY_MISSING', () => {
-  const dir = work({ 'docs/traces/CSX-1.md': null, 'docs/traces/CSX-2.md': trace({ id: 'CSX-2' }) });
+  const dir = work({ 'memory/plans/CSX-1.md': null, 'memory/plans/CSX-2.md': trace({ id: 'CSX-2' }) });
   const r = pr(dir, 'story/CSX-2');
   assert.equal(r.code, 1);
   assert.deepEqual(r.codes, ['STORY_MISSING']);
@@ -221,8 +226,8 @@ test('pr: STORY_MISSING', () => {
 test('pr: STORY_NOT_READY', () => {
   const dir = work({
     'tests/Api.Tests/BookTests.cs': TESTS.replaceAll('CSX-1', 'CSX-3'),
-    'docs/traces/CSX-1.md': null,
-    'docs/traces/CSX-3.md': trace({ id: 'CSX-3', hash: storyHash(story('CSX-3', 'draft')) }),
+    'memory/plans/CSX-1.md': null,
+    'memory/plans/CSX-3.md': trace({ id: 'CSX-3', hash: storyHash(story('CSX-3', 'draft')) }),
   });
   assert.deepEqual(pr(dir, 'story/CSX-3-register').codes, ['STORY_NOT_READY']);
 });
@@ -230,25 +235,25 @@ test('pr: STORY_NOT_READY', () => {
 test('pr: STORY_NOT_READY for a story already marked done', () => {
   const dir = tempDir();
   cpSync(template, dir, { recursive: true });
-  write(dir, 'user-stories/CSX-5.md', story('CSX-5', 'done'));
+  write(dir, 'knowledge/user-stories/CSX-5.md', story('CSX-5', 'done'));
   commit(dir, 'a delivered story');
   write(dir, 'src/Api/Books/BookEndpoints.cs', '// endpoints\n');
   write(dir, 'tests/Api.Tests/BookTests.cs', TESTS.replaceAll('CSX-1', 'CSX-5'));
-  write(dir, 'docs/traces/CSX-5.md', trace({ id: 'CSX-5', hash: storyHash(story('CSX-5', 'done')) }));
+  write(dir, 'memory/plans/CSX-5.md', trace({ id: 'CSX-5', hash: storyHash(story('CSX-5', 'done')) }));
   const r = pr(dir, 'story/CSX-5-again');
   assert.deepEqual(r.codes, ['STORY_NOT_READY']);
   assert.match(r.out, /is done; only a ready story is built/);
 });
 
 test('pr: a story branch may not add an AGENTS.md or change the README, even when the trace plans it', () => {
-  const dir = work({ 'AGENTS.md': 'x\n', 'src/AGENTS.md': 'x\n', 'README.md': 'x\n', 'docs/traces/CSX-1.md': trace({ planned: ['AGENTS.md', 'src/AGENTS.md', 'README.md'] }) });
+  const dir = work({ 'AGENTS.md': 'x\n', 'src/AGENTS.md': 'x\n', 'README.md': 'x\n', 'memory/plans/CSX-1.md': trace({ planned: ['AGENTS.md', 'src/AGENTS.md', 'README.md'] }) });
   assert.deepEqual(pr(dir).codes, ['PROTECTED', 'PROTECTED', 'PROTECTED']);
 });
 
 test('pr: story lint findings are reported with their own codes', () => {
   const bad = story('CSX-1', 'ready').replace('- (none)', '- Which ISBN format?');
-  const dir = work({ 'docs/traces/CSX-1.md': trace({ hash: storyHash(bad) }) });
-  write(dir, 'user-stories/CSX-1.md', bad);
+  const dir = work({ 'memory/plans/CSX-1.md': trace({ hash: storyHash(bad) }) });
+  write(dir, 'knowledge/user-stories/CSX-1.md', bad);
   commit(dir, 'story edited on main');
   write(dir, 'src/Api/Books/More.cs', '// more\n');
   assert.deepEqual(pr(dir).codes, ['STORY_QUESTIONS']);
@@ -266,8 +271,8 @@ test('pr: PROTECTED for an added file and for a deleted file', () => {
 test('pr: PROTECTED even when the trace plans the change, including the story file itself', () => {
   const edited = story('CSX-1', 'ready').replace('- Listing books', '- Nothing');
   const dir = work({
-    'user-stories/CSX-1.md': edited,
-    'docs/traces/CSX-1.md': trace({ hash: storyHash(edited), planned: ['user-stories/**'] }),
+    'knowledge/user-stories/CSX-1.md': edited,
+    'memory/plans/CSX-1.md': trace({ hash: storyHash(edited), planned: ['knowledge/user-stories/**'] }),
   });
   assert.deepEqual(pr(dir).codes, ['PROTECTED']);
 });
@@ -280,57 +285,57 @@ test('pr: the rules come from the base branch, so a story branch cannot relax it
     'harness/config.json': JSON.stringify(relaxed),
     '.github/copilot-instructions.md': 'weaker rules\n',
     'src/Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Polly" Version="8.0.0" /></ItemGroup></Project>\n',
-    'docs/traces/CSX-1.md': trace({ planned: ['src/Api/Api.csproj', '.github/**', 'harness/config.json'] }),
+    'memory/plans/CSX-1.md': trace({ planned: ['src/Api/Api.csproj', '.github/**', 'harness/config.json'] }),
   });
   const r = pr(dir);
   assert.deepEqual(r.codes, ['PROTECTED', 'PROTECTED', 'PACKAGE'], r.out);
   assert.match(r.out, /^FAIL PROTECTED harness\/config\.json /m);
 });
 
-test('pr: PROTECTED ignores case, because User-Stories/ is user-stories/ on Windows and macOS', () => {
-  const dir = work({ 'User-Stories/CSX-9.md': 'x\n', 'docs/traces/CSX-1.md': trace({ planned: ['User-Stories/**', 'user-stories/**'] }) });
-  const blob = git(dir, 'hash-object', '-w', 'User-Stories/CSX-9.md').trim();
-  git(dir, '-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},User-Stories/CSX-9.md`);
+test('pr: PROTECTED ignores case, because Knowledge/User-Stories/ is knowledge/user-stories/ on Windows and macOS', () => {
+  const dir = work({ 'Knowledge/User-Stories/CSX-9.md': 'x\n', 'memory/plans/CSX-1.md': trace({ planned: ['Knowledge/User-Stories/**', 'knowledge/user-stories/**'] }) });
+  const blob = git(dir, 'hash-object', '-w', 'Knowledge/User-Stories/CSX-9.md').trim();
+  git(dir, '-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},Knowledge/User-Stories/CSX-9.md`);
   const r = pr(dir);
-  assert.match(r.out, /^FAIL PROTECTED User-Stories\/CSX-9\.md /m);
+  assert.match(r.out, /^FAIL PROTECTED Knowledge\/User-Stories\/CSX-9\.md /m);
   assert.ok(r.codes.every((c) => c === 'PROTECTED'), r.out);
 });
 
 test('pr: TRACE_MISSING', () => {
-  assert.deepEqual(pr(work({ 'docs/traces/CSX-1.md': null })).codes, ['TRACE_MISSING']);
+  assert.deepEqual(pr(work({ 'memory/plans/CSX-1.md': null })).codes, ['TRACE_MISSING']);
 });
 
 test('pr: TRACE_STORY', () => {
-  assert.deepEqual(pr(work({ 'docs/traces/CSX-1.md': trace({ id: 'CSX-9' }) })).codes, ['TRACE_STORY']);
+  assert.deepEqual(pr(work({ 'memory/plans/CSX-1.md': trace({ id: 'CSX-9' }) })).codes, ['TRACE_STORY']);
 });
 
 test('pr: TRACE_STALE points at the story-change-impact skill', () => {
-  const r = pr(work({ 'docs/traces/CSX-1.md': trace({ hash: 'a'.repeat(64) }) }));
+  const r = pr(work({ 'memory/plans/CSX-1.md': trace({ hash: 'a'.repeat(64) }) }));
   assert.deepEqual(r.codes, ['TRACE_STALE']);
   assert.match(r.out, /story-change-impact/);
 });
 
 test('pr: QUESTIONS', () => {
-  const r = pr(work({ 'docs/traces/CSX-1.md': trace({ questions: '- (none)\n- Which order is "the usual order"?' }) }));
+  const r = pr(work({ 'memory/plans/CSX-1.md': trace({ questions: '- (none)\n- Which order is "the usual order"?' }) }));
   assert.deepEqual(r.codes, ['QUESTIONS']);
 });
 
 test('pr: QUESTIONS for a question in any Markdown form, a repeated heading, and a missing or misnamed section', () => {
-  const blocked = (text) => assert.deepEqual(pr(work({ 'docs/traces/CSX-1.md': text })).codes, ['QUESTIONS'], text);
+  const blocked = (text) => assert.deepEqual(pr(work({ 'memory/plans/CSX-1.md': text })).codes, ['QUESTIONS'], text);
   for (const questions of ['1. Which order?', ' - Which order?', '+ Which order?', 'Which order is usual?', '- (none)\n\nBut: which order?', '- Which order?\n\n## Questions\n- (none)', ''])
     blocked(trace({ questions }));
   blocked(trace().replace('## Questions\n- (none)\n', ''));
   blocked(trace({ questions: '- Which order?' }).replace('## Questions', '## Open questions'));
-  assert.equal(pr(work({ 'docs/traces/CSX-1.md': trace({ questions: '* (None)' }) })).code, 0);
+  assert.equal(pr(work({ 'memory/plans/CSX-1.md': trace({ questions: '* (None)' }) })).code, 0);
 });
 
 test('pr: SCOPE for a planned glob that starts with a wildcard', () => {
   for (const glob of ['**', '*', '**/*.cs', '*/**']) {
-    const r = pr(work({ 'README-extra.md': 'x\n', 'docs/traces/CSX-1.md': trace({ planned: [glob] }) }));
+    const r = pr(work({ 'README-extra.md': 'x\n', 'memory/plans/CSX-1.md': trace({ planned: [glob] }) }));
     assert.ok(r.codes.length && r.codes.every((c) => c === 'SCOPE'), `${glob}: ${r.out}`);
     assert.match(r.out, /^FAIL SCOPE planned glob ".+" is too broad/m);
   }
-  assert.equal(pr(work({ 'src/Other/Extra.cs': '// x\n', 'docs/traces/CSX-1.md': trace({ planned: ['src/**'] }) })).code, 0);
+  assert.equal(pr(work({ 'src/Other/Extra.cs': '// x\n', 'memory/plans/CSX-1.md': trace({ planned: ['src/**'] }) })).code, 0);
 });
 
 test('pr: SCOPE, one finding per file outside the plan', () => {
@@ -343,7 +348,7 @@ test('pr: SCOPE, one finding per file outside the plan', () => {
 
 test('pr: PACKAGE for a NuGet package outside the allow-list', () => {
   const csproj = '<Project Sdk="Microsoft.NET.Sdk.Web">\n  <ItemGroup>\n    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />\n    <PackageReference Include="Polly" Version="8.0.0" />\n  </ItemGroup>\n</Project>\n';
-  const dir = work({ 'src/Api/Api.csproj': csproj, 'docs/traces/CSX-1.md': trace({ planned: ['src/Api/Api.csproj'] }) });
+  const dir = work({ 'src/Api/Api.csproj': csproj, 'memory/plans/CSX-1.md': trace({ planned: ['src/Api/Api.csproj'] }) });
   const r = pr(dir);
   assert.deepEqual(r.codes, ['PACKAGE']);
   assert.match(r.out, /^FAIL PACKAGE nuget package Polly in src\/Api\/Api\.csproj /m);
@@ -351,7 +356,7 @@ test('pr: PACKAGE for a NuGet package outside the allow-list', () => {
 
 test('pr: PACKAGE for an npm package outside the allow-list', () => {
   const pkg = JSON.stringify({ dependencies: { react: '19.0.0' }, devDependencies: { lodash: '4.17.21' } }, null, 2);
-  const dir = work({ 'web/package.json': pkg, 'docs/traces/CSX-1.md': trace({ planned: ['web/package.json'] }) });
+  const dir = work({ 'web/package.json': pkg, 'memory/plans/CSX-1.md': trace({ planned: ['web/package.json'] }) });
   const r = pr(dir);
   assert.deepEqual(r.codes, ['PACKAGE']);
   assert.match(r.out, /^FAIL PACKAGE npm package lodash in web\/package\.json /m);
@@ -361,7 +366,7 @@ test('pr: AC_UNTESTED when a token is missing; AC10 and build output do not coun
   const dir = work({
     'tests/Api.Tests/BookTests.cs': '[Trait("AC", "CSX-1/AC10")]\n[Trait("AC", "CSX-1/AC2")]\n',
     'tests/Api.Tests/bin/Debug/Copy.cs': '[Trait("AC", "CSX-1/AC1")]\n',
-    'docs/traces/CSX-1.md': trace({ planned: ['tests/**'] }),
+    'memory/plans/CSX-1.md': trace({ planned: ['tests/**'] }),
   });
   const r = pr(dir);
   assert.deepEqual(r.codes, ['AC_UNTESTED']);
@@ -393,7 +398,7 @@ test('pr: a token in a Gherkin tag or a Playwright title under web/ counts', () 
     'tests/Api.Tests/BookTests.cs': '// no tokens here\n',
     'tests/Acceptance/Books.feature': '@CSX-1/AC1\nScenario: add a book\n',
     'web/tests/books.spec.ts': "test('CSX-1/AC2 shows an error', async () => {});\n",
-    'docs/traces/CSX-1.md': trace({ planned: ['tests/**', 'web/**'] }),
+    'memory/plans/CSX-1.md': trace({ planned: ['tests/**', 'web/**'] }),
   });
   assert.equal(pr(dir).code, 0);
 });
@@ -402,7 +407,7 @@ test('pr reports every failure rather than stopping at the first', () => {
   const dir = work({
     'tests/Api.Tests/BookTests.cs': '// no tokens\n',
     '.vscode/settings.json': '{}',
-    'docs/traces/CSX-1.md': trace({ id: 'CSX-2', hash: 'stale', questions: '- Why?' }),
+    'memory/plans/CSX-1.md': trace({ id: 'CSX-2', hash: 'stale', questions: '- Why?' }),
   });
   assert.deepEqual(pr(dir).codes, ['PROTECTED', 'TRACE_STORY', 'TRACE_STALE', 'QUESTIONS', 'SCOPE', 'AC_UNTESTED', 'AC_UNTESTED']);
 });
@@ -437,7 +442,7 @@ test('doctor fails on an empty folder and still prints the hook summary', () => 
 
 function doctorRepo() {
   const dir = work();
-  for (const f of ['.github/copilot-instructions.md', '.github/hooks/harness.json', '.github/agents/story-builder.agent.md']) write(dir, f, 'x\n');
+  for (const f of ['.github/copilot-instructions.md', '.github/hooks/harness.json', 'knowledge/README.md']) write(dir, f, 'x\n');
   write(dir, '.harness/hook.log', [
     { ts: 't', event: 'sessionStart', tool: null, decision: 'none', reason: '' },
     { ts: 't', event: 'preToolUse', tool: 'bash', decision: 'none', reason: '' },

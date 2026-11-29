@@ -10,7 +10,7 @@ import { bullets, changedFiles, git, loadConfig, matchesAny, newPackages, openQu
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURE = join(REPO, 'eval/fixture');
 const BASE = 'eval-baseline';
-const COPY = ['.github', 'harness', '.vscode', '.gitignore', '.gitattributes', 'docs/traces/README.md'];
+const COPY = ['.github', 'harness', '.vscode', '.gitignore', '.gitattributes', 'memory/README.md', 'knowledge/README.md'];
 
 const USAGE = `usage: node harness/eval.mjs <command>
   init <dir>                       build a sandbox repository in <dir> (outside this repo; absent or empty)

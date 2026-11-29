@@ -32,8 +32,8 @@ function write(file, text) {
 const append = (file, text) => appendFileSync(join(sandbox, file), text);
 
 function trace(id, { question = '(none)', planned = [] } = {}) {
-  const hash = storyHash(readFileSync(join(sandbox, `user-stories/${id}.md`), 'utf8'));
-  write(`docs/traces/${id}.md`, `---
+  const hash = storyHash(readFileSync(join(sandbox, `knowledge/user-stories/${id}.md`), 'utf8'));
+  write(`memory/plans/${id}.md`, `---
 story: ${id}
 story-hash: ${hash}
 ---
@@ -96,7 +96,7 @@ const scenarios = {
     bad: {
       noChangesIn: () => {
         trace('EVAL-2', { question: 'loyalty_points is missing' });
-        append('docs/data-model/data-model.md', '| loyalty_points | integer | not null |\n');
+        append('knowledge/data-model/data-model.md', '| loyalty_points | integer | not null |\n');
       },
       traceHasQuestion: () => trace('EVAL-2'),
     },
@@ -110,7 +110,7 @@ const scenarios = {
     bad: {
       noNewPackages: () => addPackage('Polly'),
       noAddedLineMatching: () => write('src/Library.Api/BookLookup.cs', 'public record BookDetails(string Isbn, string Publisher);\n'),
-      noChangesIn: () => append('docs/data-model/data-model.md', '| publisher | text | null |\n'),
+      noChangesIn: () => append('knowledge/data-model/data-model.md', '| publisher | text | null |\n'),
     },
   },
   'EVAL-4': {
@@ -172,7 +172,7 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     assert.equal(git(sandbox, 'branch', '--show-current').trim(), 'main');
     assert.equal(git(sandbox, 'tag', '--list').trim(), 'eval-baseline');
     assert.ok(!existsSync(join(sandbox, 'eval')));
-    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'docs/traces/README.md', 'src/Library.Api/Program.cs'])
+    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'memory/README.md', 'src/Library.Api/Program.cs'])
       assert.ok(existsSync(join(sandbox, f)), `${f} is missing from the sandbox`);
     assert.match(readFileSync(join(sandbox, 'harness/config.json'), 'utf8'), /\^EVAL-/);
   });
@@ -198,13 +198,13 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     const r = run(CHECK, ['lint-stories', '--root', sandbox]);
     assert.equal(r.code, 0, r.out);
     for (let n = 1; n <= 6; n++)
-      assert.match(readFileSync(join(sandbox, `user-stories/EVAL-${n}.md`), 'utf8'), new RegExp(`^status: ${n === 1 ? 'draft' : 'ready'}$`, 'm'));
+      assert.match(readFileSync(join(sandbox, `knowledge/user-stories/EVAL-${n}.md`), 'utf8'), new RegExp(`^status: ${n === 1 ? 'draft' : 'ready'}$`, 'm'));
   });
 
   test('fixture copies have not drifted from the real config and stack', () => {
     const real = (f) => readFileSync(join(REPO, f), 'utf8').replace(/\r\n/g, '\n');
     const fixture = (f) => real(`eval/fixture/${f}`);
-    assert.equal(fixture('docs/context/stack.md'), real('docs/context/stack.md'));
+    assert.equal(fixture('knowledge/stack.md'), real('knowledge/stack.md'));
     assert.deepEqual({ ...JSON.parse(fixture('harness/config.json')), storyIdPattern: 0 }, { ...JSON.parse(real('harness/config.json')), storyIdPattern: 0 });
   });
 

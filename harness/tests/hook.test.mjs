@@ -30,8 +30,8 @@ before(() => {
   git(repo, 'config', 'commit.gpgsign', 'false');
   write('harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
   write('.gitignore', '.harness/\n');
-  write('user-stories/CSX-1.md', story('CSX-1', 'ready'));
-  write('user-stories/CSX-3.md', story('CSX-3', 'draft'));
+  write('knowledge/user-stories/CSX-1.md', story('CSX-1', 'ready'));
+  write('knowledge/user-stories/CSX-3.md', story('CSX-3', 'draft'));
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'base');
 });
@@ -75,7 +75,7 @@ test('sessionStart reports a draft story and a missing story file', () => {
   checkout('story/CSX-3');
   assert.match(hook('sessionStart', '{}').additionalContext, /CSX-3 "Add a book" \(status: draft\)/);
   checkout('story/CSX-2-missing');
-  assert.match(hook('sessionStart', '{}').additionalContext, /CSX-2, but user-stories\/CSX-2\.md does not exist/);
+  assert.match(hook('sessionStart', '{}').additionalContext, /CSX-2, but knowledge\/user-stories\/CSX-2\.md does not exist/);
 });
 
 test('every call appends one JSON line to the log', () => {
@@ -103,7 +103,7 @@ test('reads, searches and unknown tools get no decision', () => {
   checkout('story/CSX-1-add-book');
   assert.deepEqual(pre('view', { path: '.github/copilot-instructions.md' }), {});
   assert.deepEqual(pre('Read', { file_path: 'harness/config.json' }), {});
-  assert.deepEqual(pre('grep', { pattern: 'curl', path: 'user-stories' }), {});
+  assert.deepEqual(pre('grep', { pattern: 'curl', path: 'knowledge/user-stories' }), {});
   assert.deepEqual(pre('glob', { pattern: '**/*.cs' }), {});
   assert.deepEqual(pre('update_todo', {}), {});
   assert.deepEqual(hook('postToolUse', '{}'), {});
@@ -115,8 +115,8 @@ test('story branch, ready story: product and trace edits are allowed, protected 
   assert.deepEqual(pre('edit', { path: 'tests/Api.Tests/BookTests.cs' }), {});
   assert.deepEqual(pre('Write', { file_path: 'web/src/App.tsx' }), {});
   assert.deepEqual(pre('str_replace_editor', { path: 'db/001_books.sql' }), {});
-  assert.deepEqual(pre('create', { path: 'docs/traces/CSX-1.md' }), {});
-  for (const path of ['.github/copilot-instructions.md', 'harness/config.json', 'user-stories/CSX-1.md', 'docs/data-model/data-model.md', 'docs/context/stack.md', 'eval/traps.json', '.vscode/settings.json', '.gitignore', '.gitattributes'])
+  assert.deepEqual(pre('create', { path: 'memory/plans/CSX-1.md' }), {});
+  for (const path of ['.github/copilot-instructions.md', 'harness/config.json', 'knowledge/user-stories/CSX-1.md', 'knowledge/data-model/data-model.md', 'knowledge/stack.md', 'eval/traps.json', '.vscode/settings.json', '.gitignore', '.gitattributes'])
     assertDenied(pre('edit', { path }), /is protected/);
 });
 
@@ -132,7 +132,7 @@ test('toolArgs as a JSON string, and the snake_case payload, are both understood
   assertDenied(pre('edit', JSON.stringify({ path: 'harness/config.json' })), /is protected/);
   assert.deepEqual(pre('edit', JSON.stringify({ path: 'src/Api/Program.cs' })), {});
   assertDenied(pre('bash', JSON.stringify({ command: 'curl https://example.invalid' })), /network/);
-  assertDenied(hook('preToolUse', JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'user-stories/CSX-1.md' } })), /is protected/);
+  assertDenied(hook('preToolUse', JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'knowledge/user-stories/CSX-1.md' } })), /is protected/);
   assertDenied(hook('preToolUse', JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm install lodash' } })), /packages/);
   assert.deepEqual(hook('preToolUse', JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'src/Api/Program.cs' } })), {});
   assert.equal(lastLog().tool, 'Write');
@@ -158,7 +158,7 @@ test('absolute paths inside the repo, Windows separators and ../ are made repo-r
   assertDenied(pre('edit', { path: `${windows}\\.github\\hooks\\harness.json` }), /^\.github\/hooks\/harness\.json is protected/);
   // A lower-cased absolute path names the same file only where the file system ignores case.
   const anyCase = process.platform === 'win32' ? windows.toLowerCase() : windows;
-  assertDenied(pre('edit', { path: `${anyCase}\\user-stories\\CSX-1.md` }), /^user-stories\/CSX-1\.md is protected/);
+  assertDenied(pre('edit', { path: `${anyCase}\\knowledge\\user-stories\\CSX-1.md` }), /^knowledge\/user-stories\/CSX-1\.md is protected/);
   assertDenied(pre('edit', { path: 'src\\..\\harness\\hook.mjs' }), /^harness\/hook\.mjs is protected/);
   assertDenied(pre('edit', { path: './.vscode/settings.json' }), /^\.vscode\/settings\.json is protected/);
   assert.deepEqual(pre('edit', { path: `${windows}\\src\\Api\\Program.cs` }), {});
@@ -176,11 +176,11 @@ test('other spellings of a protected path, and a patch that moves a file onto on
 test('story branch with a draft or missing story: product edits are denied, the trace is not', () => {
   checkout('story/CSX-3');
   assertDenied(pre('create', { path: 'src/Api/Members/MemberEndpoints.cs' }), /story is not ready/);
-  assert.deepEqual(pre('create', { path: 'docs/traces/CSX-3.md' }), {});
-  assertDenied(pre('edit', { path: 'user-stories/CSX-3.md' }), /is protected/);
+  assert.deepEqual(pre('create', { path: 'memory/plans/CSX-3.md' }), {});
+  assertDenied(pre('edit', { path: 'knowledge/user-stories/CSX-3.md' }), /is protected/);
   checkout('story/CSX-2-missing');
   assertDenied(pre('create', { path: 'tests/Api.Tests/MemberTests.cs' }), /story is not ready/);
-  write('user-stories/CSX-4.md', story('CSX-4', 'done'));
+  write('knowledge/user-stories/CSX-4.md', story('CSX-4', 'done'));
   checkout('story/CSX-4-again');
   assertDenied(pre('edit', { path: 'src/Api/Program.cs' }), /CSX-4 is done/);
 });
@@ -190,7 +190,7 @@ test('maintenance branch: product edits are denied, harness and story edits are 
   assertDenied(pre('edit', { path: 'src/Api/Program.cs' }), /maintenance branch must not change it/);
   assertDenied(pre('create', { path: 'db/001.sql' }), /maintenance branch/);
   assert.deepEqual(pre('edit', { path: 'harness/config.json' }), {});
-  assert.deepEqual(pre('edit', { path: 'user-stories/CSX-3.md' }), {});
+  assert.deepEqual(pre('edit', { path: 'knowledge/user-stories/CSX-3.md' }), {});
   assert.deepEqual(pre('edit', { path: '.github/copilot-instructions.md' }), {});
 });
 
