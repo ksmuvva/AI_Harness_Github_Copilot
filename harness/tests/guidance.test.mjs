@@ -106,3 +106,25 @@ test('the sample tests in the technical skills agree with the rules beside them'
   const docs = read('.github/skills/api-docs-openapi/SKILL.md');
   assert.match(docs, /"200", "401", "403", "404"/, 'the document test must expect the 401 and 403 the rule adds');
 });
+
+// --- Task 7: Azure DevOps ---
+
+test('the Azure DevOps pipeline runs the unit tests, the target branch\'s copy of the check, dotnet test and the web tests', () => {
+  const yml = read('azure-pipelines.yml');
+  assert.doesNotMatch(yml, /\t/, 'YAML must not contain tabs');
+  for (const needed of [
+    'fetchDepth: 0', 'node --test harness/tests/', 'SYSTEM_PULLREQUEST_SOURCEBRANCH', 'SYSTEM_PULLREQUEST_TARGETBRANCH',
+    'git archive "origin/${TARGET}" harness', '--branch "$SOURCE"', "eq(variables['Build.Reason'], 'PullRequest')",
+    'dotnet test', 'npx playwright install', 'npm ci',
+  ]) assert.ok(yml.includes(needed), `azure-pipelines.yml: ${needed}`);
+});
+
+test('the pull-request template is the same on GitHub and Azure DevOps and asks for the plan and the note', () => {
+  const github = read('.github/pull_request_template.md');
+  assert.equal(read('.azuredevops/pull_request_template.md'), github);
+  for (const needed of ['memory/plans/<ID>.md', 'memory/notes/<ID>.md', 'Sources']) assert.ok(github.includes(needed), needed);
+});
+
+test('the GitHub workflows run the web tests too', () => {
+  assert.ok(read('.github/workflows/dotnet-test.yml').includes('npx playwright install'));
+});

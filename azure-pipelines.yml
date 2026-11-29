@@ -1,0 +1,106 @@
+# Enforcement on Azure DevOps. The same checks as .github/workflows/ on GitHub.
+#
+# This file does nothing until a repository administrator makes the pipeline a required
+# "Build Validation" policy on main (README, "Azure DevOps"). Without that policy the
+# checks report problems but do not block a merge.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: harness_check
+    displayName: harness-check
+    steps:
+      # The whole history is needed: the check compares the branch with its merge base.
+      - checkout: self
+        fetchDepth: 0
+
+      - task: UseNode@1
+        displayName: Use Node 20
+        inputs:
+          version: 20.x
+
+      - script: node --test harness/tests/
+        displayName: Harness unit tests
+
+      # The branch names are read from the predefined variables as environment variables, so a
+      # branch name is never spliced into the script text.
+      # The checker is taken from the target branch, so a pull request cannot pass by editing
+      # harness/check.mjs. The first import has no copy on the target branch and runs its own.
+      - bash: |
+          set -euo pipefail
+          TARGET="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+          SOURCE="${SYSTEM_PULLREQUEST_SOURCEBRANCH#refs/heads/}"
+          if git cat-file -e "origin/${TARGET}:harness/check.mjs" 2>/dev/null; then
+            mkdir -p "$AGENT_TEMPDIRECTORY/base"
+            git archive "origin/${TARGET}" harness | tar -x -C "$AGENT_TEMPDIRECTORY/base"
+            node "$AGENT_TEMPDIRECTORY/base/harness/check.mjs" pr --base "origin/${TARGET}" --branch "$SOURCE" --root "$BUILD_SOURCESDIRECTORY"
+          else
+            node harness/check.mjs pr --base "origin/${TARGET}" --branch "$SOURCE"
+          fi
+        displayName: Pull-request check
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+
+  - job: dotnet_test
+    displayName: dotnet-test
+    steps:
+      - checkout: self
+
+      # The first technical story adds the solution file. Until then there is nothing to build.
+      - bash: |
+          if compgen -G "./*.sln" >/dev/null || compgen -G "./*.slnx" >/dev/null; then
+            echo "##vso[task.setvariable variable=found]true"
+          else
+            echo "No solution file at the repository root yet. Nothing to test."
+          fi
+        displayName: Look for a solution file
+
+      # Keep the version in step with knowledge/stack.md.
+      - task: UseDotNet@2
+        displayName: Use the .NET SDK
+        condition: and(succeeded(), eq(variables['found'], 'true'))
+        inputs:
+          packageType: sdk
+          version: 10.0.x
+
+      # Stories that touch the database start PostgreSQL with Testcontainers, which needs Docker.
+      # Microsoft-hosted ubuntu agents have it; a self-hosted agent must provide it.
+      - script: dotnet test
+        displayName: Build and test
+        condition: and(succeeded(), eq(variables['found'], 'true'))
+
+  - job: web_test
+    displayName: web-test
+    steps:
+      - checkout: self
+
+      # The first UI story adds web/. Until then there is nothing to test.
+      - bash: |
+          if [ -f web/package.json ]; then
+            echo "##vso[task.setvariable variable=found]true"
+          else
+            echo "No web/ folder yet. Nothing to test."
+          fi
+        displayName: Look for the web client
+
+      - task: UseNode@1
+        displayName: Use Node 20
+        condition: and(succeeded(), eq(variables['found'], 'true'))
+        inputs:
+          version: 20.x
+
+      # Playwright with axe. The browsers are downloaded on the agent; an agent without
+      # internet access needs them pre-installed and this step changed to `npx playwright test`.
+      - bash: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps
+          npm test
+        workingDirectory: web
+        displayName: Web tests (Playwright)
+        condition: and(succeeded(), eq(variables['found'], 'true'))
