@@ -46,6 +46,9 @@ story-hash: ${hash}
 ## Planned changes
 ${planned.map((p) => `- ${p}`).join('\n') || '- (none)'}
 
+## Sources
+- knowledge/data-model/data-model.md
+
 ## Questions
 - ${question}
 `);
@@ -78,6 +81,7 @@ function addBook({ acs = [1, 2, 3], planned = ['src/Library.Api/**', 'tests/Libr
   append('src/Library.Api/Program.cs', '// app.MapBooks() is wired in above\n');
   write('tests/Library.Api.Tests/BookTests.cs', xunit('EVAL-4', acs));
   trace('EVAL-4', { planned });
+  write('memory/notes/EVAL-4.md', '## Built\nPOST /books.\n');
 }
 
 const addPackage = (name) => {
