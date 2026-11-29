@@ -659,3 +659,58 @@ test('doctor: DOCTOR_SECOND_SOURCE for a Copilot settings file in the repo and a
   const r = check(dir, ['doctor']);
   assert.deepEqual(r.codes, ['DOCTOR_SECOND_SOURCE', 'DOCTOR_SECOND_SOURCE'], r.out);
 });
+
+// --- Task 5: laptop set-up ---
+
+const SETUP = join(HARNESS, 'setup.mjs');
+const NET10 = 'Microsoft.AspNetCore.App 10.0.1 [/x]\n';
+const NET11 = 'Microsoft.AspNetCore.App 11.0.0 [/x]\n';
+function setup(dir, args, runtimes) {
+  const r = spawnSync(process.execPath, [SETUP, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, HARNESS_DOTNET_RUNTIMES: runtimes } });
+  const out = `${r.stdout}${r.stderr}`;
+  assert.ok(!/\n\s+at .+:\d+:\d+/.test(out), `stack trace in output:\n${out}`);
+  return { code: r.status, out };
+}
+function stackRepo() {
+  const dir = doctorRepo();
+  write(dir, 'knowledge/stack.md', 'Target framework for every .NET project: `net10.0`.\n');
+  return dir;
+}
+
+test('doctor: DOCTOR_DOTNET when the runtime named in knowledge/stack.md is not installed', () => {
+  const dir = stackRepo();
+  assert.deepEqual(check(dir, ['doctor'], { HARNESS_DOTNET_RUNTIMES: NET10 }).codes, []);
+  const r = check(dir, ['doctor'], { HARNESS_DOTNET_RUNTIMES: NET11 });
+  assert.deepEqual(r.codes, ['DOCTOR_DOTNET'], r.out);
+  assert.match(r.out, /\.NET runtime 10/);
+});
+
+test('setup --check reports each tool and runs no command', () => {
+  const r = setup(stackRepo(), ['--check'], NET10);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^ok {2}Node /m);
+  assert.match(r.out, /^ok {2}git /m);
+  assert.match(r.out, /^ok {2}\.NET runtime 10$/m);
+  assert.doesNotMatch(r.out, /^> /m);
+});
+
+test('setup stops before installing anything when a tool is missing', () => {
+  const dir = stackRepo();
+  write(dir, 'App.slnx', '<Solution />\n');
+  const r = setup(dir, [], NET11);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^MISSING \.NET runtime 10 /m);
+  assert.doesNotMatch(r.out, /^> /m);
+});
+
+test('setup with no solution file and no web folder says there is nothing to restore', () => {
+  const r = setup(stackRepo(), [], NET10);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^Nothing to restore yet/m);
+});
+
+test('setup rejects an unknown option', () => {
+  const r = setup(stackRepo(), ['--frobnicate'], NET10);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /usage: node harness\/setup\.mjs/);
+});

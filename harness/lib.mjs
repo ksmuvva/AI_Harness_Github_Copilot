@@ -344,6 +344,27 @@ export function lintStory(root, config, file) {
   return out;
 }
 
+// Why the .NET runtime the stack names cannot run here, or null. An SDK that can build a target framework
+// is not enough to run its tests: `dotnet test` needs that version's ASP.NET Core runtime.
+export function missingDotnetRuntime(stackText, listRuntimesOutput) {
+  const major = String(stackText ?? '').match(/`net(\d+)\.0`/)?.[1];
+  if (!major) return null;
+  if (listRuntimesOutput === null) return `.NET runtime ${major} is needed (see knowledge/stack.md) but dotnet is not on PATH; install the .NET ${major} SDK`;
+  return new RegExp(`^Microsoft\\.AspNetCore\\.App ${major}\\.`, 'm').test(listRuntimesOutput)
+    ? null
+    : `.NET runtime ${major} is needed (see knowledge/stack.md) but is not installed; install the .NET ${major} SDK, or the ASP.NET Core ${major} runtime`;
+}
+
+// The output of `dotnet --list-runtimes`, or null when dotnet is not on PATH.
+export function dotnetRuntimes() {
+  if (process.env.HARNESS_DOTNET_RUNTIMES !== undefined) return process.env.HARNESS_DOTNET_RUNTIMES; // the variable exists so the check can be tested
+  try {
+    return execFileSync('dotnet', ['--list-runtimes'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+}
+
 export function git(root, ...args) {
   return execFileSync('git', args, {
     cwd: root,

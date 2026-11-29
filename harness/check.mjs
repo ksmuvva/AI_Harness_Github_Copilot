@@ -4,8 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, git, lintStory, loadConfig, loadStories, matchesAny,
-  newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
+  backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
+  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
@@ -181,6 +181,8 @@ function doctor(root) {
   } catch {
     add('DOCTOR_GIT', `${root} is not a git repository (or git is not on PATH)`);
   }
+  const dotnet = missingDotnetRuntime(read(root, 'knowledge/stack.md'), dotnetRuntimes());
+  if (dotnet) add('DOCTOR_DOTNET', dotnet);
   for (const f of REQUIRED_FILES) if (!existsSync(join(root, f))) add('DOCTOR_FILE', `${f} is missing`);
   for (const f of SECOND_SOURCES)
     if (existsSync(join(root, f)))

@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, loadStories, planInfo, toolKind,
+  backlogReport, blockers, loadStories, missingDotnetRuntime, planInfo, toolKind,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -473,4 +473,16 @@ test('planInfo reads planned changes, questions and sources, and tells a missing
   assert.deepEqual([p.planned, p.questions, p.sources, p.hash], [[], ['1. Which route?'], null, '']);
   write(root, 'memory/plans/CSX-3.md', '---\nstory: CSX-3\n---\n\n## Questions\n\n');
   assert.equal(planInfo(root, cfg, 'CSX-3').questions, null);
+});
+
+// --- Task 5: the .NET runtime the stack names ---
+
+test('missingDotnetRuntime compares the stack with the installed runtimes', () => {
+  const stack = 'Target framework for every .NET project: `net10.0`.';
+  assert.equal(missingDotnetRuntime(stack, 'Microsoft.NETCore.App 10.0.1 [/x]\nMicrosoft.AspNetCore.App 10.0.1 [/x]\n'), null);
+  assert.match(missingDotnetRuntime(stack, 'Microsoft.AspNetCore.App 11.0.0 [/x]\nMicrosoft.NETCore.App 10.0.1 [/x]\n'), /\.NET runtime 10 .* is not installed/);
+  assert.match(missingDotnetRuntime(stack, 'Microsoft.AspNetCore.App 1.10.0 [/x]\n'), /is not installed/);
+  assert.match(missingDotnetRuntime(stack, null), /dotnet is not on PATH/);
+  assert.equal(missingDotnetRuntime('no version here', ''), null);
+  assert.equal(missingDotnetRuntime(null, null), null);
 });
