@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
+  backlogReport, blockers, loadStories,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -367,4 +368,83 @@ test('openQuestions: any non-blank line other than a (none) bullet is a question
   for (const none of ['- (none)', '* (None)\n', '\n- (none)\n\n', '', undefined]) assert.deepEqual(openQuestions(none), [], String(none));
   for (const open of ['1. Which order?', ' - Which order?', '+ Which order?', 'Which order is usual?', '- (none)\n\nBut: which order?', '- Which order?'])
     assert.equal(openQuestions(open).length, 1, open);
+});
+
+// --- Task 2: story IDs from config, hash without status, backlog ---
+
+test('storyIdFromBranch follows the configured pattern', () => {
+  const numeric = { storyIdPattern: '^\\d+$', maintenanceBranchPrefixes: [] };
+  assert.equal(storyIdFromBranch('story/1234-open-case', numeric), '1234');
+  assert.equal(storyIdFromBranch('story/1234', numeric), '1234');
+  assert.equal(storyIdFromBranch('story/PCSI-7', { ...numeric, storyIdPattern: '^PCSI-\\d+$' }), 'PCSI-7');
+  assert.equal(storyIdFromBranch('story/abc', numeric), null);
+  assert.equal(storyIdFromBranch('story/12x', numeric), null);
+});
+
+test('storyHash ignores the status line and line endings', () => {
+  const a = '---\nid: T-1\nstatus: ready\n---\n\n## Story\nx\n';
+  assert.equal(storyHash(a), storyHash(a.replace('ready', 'done')));
+  assert.equal(storyHash(a), storyHash(a.replace(/\n/g, '\r\n')));
+  assert.notEqual(storyHash(a), storyHash(a.replace('x', 'y')));
+  // Only the frontmatter status counts: a "status:" line in the body is story text.
+  const b = `${a}status: in the body\n`;
+  assert.notEqual(storyHash(b), storyHash(b.replace('in the body', 'changed')));
+});
+
+const st = (id, status, dependsOn = []) => ({ id, file: `${id}.md`, title: id, status, dependsOn });
+
+test('backlogReport finds what can start, what is blocked, the order and bad dependencies', () => {
+  const r = backlogReport([st('T-1', 'done'), st('CSX-1', 'ready', ['T-1']), st('CSX-2', 'ready', ['CSX-1']),
+    st('CSX-3', 'draft', ['CSX-9']), st('CSX-4', 'ready', ['CSX-5']), st('CSX-5', 'ready', ['CSX-4']), st('CSX-6', 'ready', ['CSX-6'])]);
+  assert.deepEqual(r.startable, ['CSX-1']);
+  assert.deepEqual(r.blocked.find((b) => b.id === 'CSX-2'), { id: 'CSX-2', by: ['CSX-1'] });
+  assert.ok(r.order.indexOf('CSX-1') < r.order.indexOf('CSX-2'));
+  assert.ok(!r.order.includes('T-1') && !r.order.includes('CSX-4') && !r.order.includes('CSX-5'));
+  assert.deepEqual(r.counts, { draft: 1, ready: 5, done: 1 });
+  assert.equal(r.problems.length, 3, JSON.stringify(r.problems)); // missing CSX-9, cycle CSX-4/CSX-5, self CSX-6
+  assert.ok(r.problems.every((p) => p.code === 'STORY_DEPENDS'));
+  assert.ok(r.problems.some((p) => /CSX-4.*CSX-5/.test(p.message)));
+});
+
+test('backlogReport orders numerically within a prefix, so CSX-2 comes before CSX-10', () => {
+  const r = backlogReport([st('CSX-10', 'ready'), st('CSX-2', 'ready')]);
+  assert.deepEqual(r.startable, ['CSX-2', 'CSX-10']);
+  assert.deepEqual(r.order, ['CSX-2', 'CSX-10']);
+});
+
+test('backlogReport handles 200 stories in a chain quickly', () => {
+  const stories = Array.from({ length: 200 }, (_, i) => st(`CSX-${i + 1}`, i < 50 ? 'done' : 'ready', i ? [`CSX-${i}`] : []));
+  const t = Date.now();
+  const r = backlogReport(stories);
+  assert.deepEqual(r.startable, ['CSX-51']);
+  assert.equal(r.blocked.length, 149);
+  assert.equal(r.order.length, 150);
+  assert.equal(r.order[0], 'CSX-51');
+  assert.deepEqual(r.problems, []);
+  assert.ok(Date.now() - t < 2000);
+});
+
+test('blockers lists dependencies that are missing or not done', () => {
+  const stories = [st('T-1', 'done'), st('CSX-1', 'ready', ['T-1']), st('CSX-2', 'ready', ['CSX-1', 'CSX-9'])];
+  assert.deepEqual(blockers(stories, 'CSX-1'), []);
+  assert.deepEqual(blockers(stories, 'CSX-2'), ['CSX-1', 'CSX-9']);
+  assert.deepEqual(blockers(stories, 'CSX-404'), []);
+});
+
+test('loadStories reads every story file and survives an empty or malformed one', () => {
+  const root = tempDir();
+  const dir = 'knowledge/user-stories';
+  write(root, `${dir}/CSX-1.md`, '---\nid: CSX-1\ntitle: One\nstatus: ready\ndepends-on: [T-1, CSX-7]\n---\n\n## Story\nx\n');
+  write(root, `${dir}/CSX-2.md`, '');
+  write(root, `${dir}/CSX-3.md`, 'no frontmatter here\n');
+  write(root, `${dir}/README.md`, 'not a story\n');
+  write(root, `${dir}/_TEMPLATE.md`, '---\nid: CSX-123\n---\n');
+  const stories = loadStories(root, { storyDir: dir });
+  assert.deepEqual(stories.map((s) => s.id), ['CSX-1', '', '']);
+  assert.deepEqual(stories[0], { id: 'CSX-1', file: `${dir}/CSX-1.md`, title: 'One', status: 'ready', dependsOn: ['T-1', 'CSX-7'] });
+  assert.equal(backlogReport(stories).problems.length >= 1, true);
+});
+
+test('loadStories returns nothing when the story folder does not exist', () => {
+  assert.deepEqual(loadStories(tempDir(), { storyDir: 'knowledge/user-stories' }), []);
 });

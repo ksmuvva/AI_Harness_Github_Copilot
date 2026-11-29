@@ -86,13 +86,19 @@ export function bullets(sectionText) {
 export const openQuestions = (sectionText) =>
   String(sectionText ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^[-*+]\s*\(none\)$/i.test(l));
 
+// The frontmatter status line is left out, so setting a story to done does not make its plan stale.
 export function storyHash(text) {
-  return createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+  const lf = String(text).replace(/\r\n/g, '\n');
+  const m = lf.match(/^(\uFEFF?---[ \t]*\n)([\s\S]*?\n)?(---[ \t]*(?:\n|$))/);
+  const hashed = m ? m[1] + (m[2] ?? '').replace(/^status:.*\n/m, '') + m[3] + lf.slice(m[0].length) : lf;
+  return createHash('sha256').update(hashed, 'utf8').digest('hex');
 }
 
+// The ID part of the branch name is whatever storyIdPattern allows, so PCSI-7 or 1234 work once configured.
 export function storyIdFromBranch(branch, config) {
-  const m = /^story\/((?:[A-Z]+)-\d+)(?:-.*)?$/.exec(String(branch ?? ''));
-  return m && new RegExp(config.storyIdPattern).test(m[1]) ? m[1] : null;
+  const id = config.storyIdPattern.replace(/^\^/, '').replace(/\$$/, '');
+  const m = String(branch ?? '').match(new RegExp(`^story/(${id})(?:-.*)?$`));
+  return m ? m[1] : null;
 }
 
 export function branchKind(branch, config) {
@@ -116,6 +122,106 @@ export function dataModelEntities(root, config) {
     for (const m of src.matchAll(re)) names.add(m[1].toLowerCase());
   }
   return names;
+}
+
+const isStoryFile = (f) => f.endsWith('.md') && !f.startsWith('_') && f !== 'README.md';
+
+// Every story file, in file-name order. A file with no readable id comes back with id ''.
+export function loadStories(root, config) {
+  const dir = join(root, config.storyDir);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(isStoryFile).sort().map((f) => {
+    const { data } = parseFrontmatter(readFileSync(join(dir, f), 'utf8'));
+    return {
+      id: String(data.id ?? ''),
+      file: `${config.storyDir}/${f}`,
+      title: String(data.title ?? ''),
+      status: String(data.status ?? ''),
+      dependsOn: [].concat(data['depends-on'] ?? []).filter(Boolean),
+    };
+  });
+}
+
+// The dependencies of a story that are missing or not done.
+export function blockers(stories, id) {
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  return (byId.get(id)?.dependsOn ?? []).filter((d) => byId.get(d)?.status !== 'done');
+}
+
+// CSX-2 sorts before CSX-10.
+const byStoryId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
+// Groups of stories that depend on each other in a circle (Tarjan's strongly connected components).
+function cycles(byId) {
+  const index = new Map();
+  const low = new Map();
+  const stack = [];
+  const onStack = new Set();
+  const out = [];
+  const visit = (id) => {
+    index.set(id, index.size);
+    low.set(id, index.get(id));
+    stack.push(id);
+    onStack.add(id);
+    for (const dep of byId.get(id).dependsOn) {
+      if (!byId.has(dep) || dep === id) continue;
+      if (!index.has(dep)) {
+        visit(dep);
+        low.set(id, Math.min(low.get(id), low.get(dep)));
+      } else if (onStack.has(dep)) low.set(id, Math.min(low.get(id), index.get(dep)));
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const group = [];
+    let member;
+    do {
+      member = stack.pop();
+      onStack.delete(member);
+      group.push(member);
+    } while (member !== id);
+    if (group.length > 1) out.push(group.sort(byStoryId));
+  };
+  for (const id of byId.keys()) if (!index.has(id)) visit(id);
+  return out;
+}
+
+// What can start, what is blocked and by what, a build order, and dependencies that cannot be met.
+export function backlogReport(allStories) {
+  const stories = allStories.filter((s) => s.id);
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  const ids = [...byId.keys()].sort(byStoryId);
+  const problems = [];
+  const add = (message) => problems.push({ code: 'STORY_DEPENDS', message });
+
+  for (const id of ids)
+    for (const dep of byId.get(id).dependsOn) {
+      if (dep === id) add(`${id} depends on itself`);
+      else if (!byId.has(dep)) add(`${id} depends on ${dep}, which does not exist`);
+    }
+  for (const group of cycles(byId)) add(`${group.join(', ')} depend on each other in a circle`);
+
+  // Build order: repeatedly take the lowest ID whose unfinished dependencies are all placed already.
+  // shortcut: quadratic scan, fine for hundreds of stories; switch to a heap if a backlog reaches thousands.
+  const open = ids.filter((id) => byId.get(id).status !== 'done');
+  const waiting = new Map(open.map((id) => [id, byId.get(id).dependsOn.filter((d) => d === id || (byId.has(d) && byId.get(d).status !== 'done'))]));
+  const order = [];
+  const placed = new Set();
+  for (;;) {
+    const next = open.find((id) => !placed.has(id) && waiting.get(id).every((d) => placed.has(d)));
+    if (next === undefined) break;
+    placed.add(next);
+    order.push(next);
+  }
+
+  const ready = ids.filter((id) => byId.get(id).status === 'ready');
+  const counts = { draft: 0, ready: 0, done: 0 };
+  for (const s of stories) if (Object.hasOwn(counts, s.status)) counts[s.status]++;
+  return {
+    startable: ready.filter((id) => !blockers(stories, id).length),
+    blocked: ready.map((id) => ({ id, by: blockers(stories, id) })).filter((b) => b.by.length),
+    order,
+    counts,
+    problems,
+  };
 }
 
 const STATUSES = ['draft', 'ready', 'done'];
