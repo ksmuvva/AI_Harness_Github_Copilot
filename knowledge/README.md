@@ -6,7 +6,7 @@ You fill this folder. Copilot reads it and never edits it on a story branch; the
 
 | Put here | What it holds | Format |
 |----------|---------------|--------|
-| `knowledge/user-stories/` | One file per story, with its acceptance criteria. A backlog of 80 to 200 files is the intended shape. | `<ID>.md`, copied from `knowledge/user-stories/_TEMPLATE.md`. See `knowledge/user-stories/README.md`. |
+| `user-stories/` | One file per story, with its acceptance criteria. A backlog of 80 to 200 files is the intended shape. | `<ID>.md`, copied from `_TEMPLATE.md`. See the README in that folder. |
 | `data-model/` | The authoritative tables, columns, types and relationships. | `data-model.md` or `*.sql`. See `data-model/README.md`. |
 | `design/` | The high-level design: components, boundaries, integrations, non-functional needs. | Markdown. See `design/README.md`. |
 | `ui-ux/` | Screens, flows, wording and accessibility decisions. | Markdown, with images referenced from it. See `ui-ux/README.md`. |

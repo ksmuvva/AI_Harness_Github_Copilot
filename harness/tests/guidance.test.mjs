@@ -14,7 +14,7 @@ const walk = (dir) =>
   readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 
 // Paths and names from before the knowledge/ and memory/ layout, and the removed custom agents.
-const STALE = [/docs\/traces/, /docs\/data-model/, /docs\/context/, /story-builder/, /story-reviewer/, /(?<!knowledge\/)user-stories\//, /\.github\/agents/];
+const STALE = [/docs\/traces/, /docs\/data-model/, /docs\/context/, /story-builder/, /story-reviewer/, /(?<!knowledge\/)(?<!^[ \t|`]*)user-stories\//m, /\.github\/agents/];
 function assertNoStale(files) {
   for (const file of files) {
     const text = read(file);
@@ -127,4 +127,40 @@ test('the pull-request template is the same on GitHub and Azure DevOps and asks 
 
 test('the GitHub workflows run the web tests too', () => {
   assert.ok(read('.github/workflows/dotnet-test.yml').includes('npx playwright install'));
+});
+
+// --- Task 9: the documents people read ---
+
+const DOCS = ['README.md', 'docs/harness.md', 'docs/confluence-page.md', 'memory/README.md', 'eval/README.md', ...walk('knowledge').filter((f) => f.endsWith('README.md') || f.endsWith('stack.md'))];
+
+test('no document a person reads names the old folders or the removed agents', () => {
+  assertNoStale(DOCS);
+});
+
+test('the README leads from knowledge to set-up to a story, and names the commands', () => {
+  const text = read('README.md');
+  let at = -1;
+  for (const heading of ['Add your knowledge', 'Set up VS Code', 'Build a story', 'See the backlog', 'Add your own rules and skills', 'Azure DevOps']) {
+    const i = text.search(new RegExp(`^## .*${heading}`, 'm'));
+    assert.ok(i > at, `heading "${heading}" is missing or out of order`);
+    at = i;
+  }
+  for (const needed of [
+    'node harness/setup.mjs', 'node harness/check.mjs backlog', 'node harness/check.mjs doctor', 'node harness/check.mjs pr', 'chat.useHooks',
+    'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'azure-pipelines.yml',
+    '.github/instructions/', '.github/skills/', 'MCP',
+  ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
+});
+
+test('the reference explains every code the check can print', () => {
+  const reference = read('docs/harness.md');
+  const source = read('harness/check.mjs') + read('harness/lib.mjs');
+  const codes = new Set([...source.matchAll(/'((?:STORY|TRACE|PLAN|NOTE|DOCTOR|MAINT)_[A-Z_]+|BRANCH|QUESTIONS|SCOPE|PACKAGE|PROTECTED|AC_UNTESTED)'/g)].map((m) => m[1]));
+  assert.ok(codes.size >= 24, `only ${codes.size} codes found in the source`);
+  for (const code of codes) assert.ok(reference.includes('`' + code + '`'), `docs/harness.md does not explain ${code}`);
+});
+
+test('the reference and the README name every skill', () => {
+  for (const file of ['README.md', 'docs/harness.md'])
+    for (const skill of SKILLS) assert.ok(read(file).includes('`' + skill + '`'), `${file}: ${skill}`);
 });

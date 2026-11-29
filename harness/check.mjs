@@ -11,7 +11,7 @@ import {
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
   lint-stories                          lint every story file
   backlog                               show what can start, what is blocked and the build order
-  hash <ID>                             print the story hash for a trace file
+  hash <ID>                             print the story hash for a plan file
   pr [--base <ref>] [--branch <name>]   check the change set (base defaults to origin/main)
   doctor                                check the local set-up`;
 

@@ -1,13 +1,17 @@
-# Traces
+# Memory
 
-A trace is the plan for one story. It maps every acceptance criterion to a test and to the files that will change. It is the link between the story and the code.
+This folder is what Copilot remembers between chats. A chat forgets everything when it ends; these files do not. Copilot writes them on a story branch, and you review them in the pull request like any other change.
 
-- One file per story: `memory/plans/<ID>.md`.
-- Copilot writes it with the `plan-story` skill, on the story branch, before any product code.
-- The developer reviews it and gives the go-ahead. Only then does Copilot implement.
-- The pull-request check reads it to decide which files the branch may change.
+| Folder | One file per story | Written when | Read by |
+|--------|--------------------|--------------|---------|
+| `memory/plans/` | `<ID>.md`: the plan | Before any product code, by the `plan-story` skill | You (to approve it), the hook and the pull-request check (to bound the change) |
+| `memory/notes/` | `<ID>.md`: the hand-over note | When the story is built, by the `implement-story` skill | Copilot, at the start of a chat on any story that depends on this one |
 
-## Format
+Because each story has its own two files, two branches never edit the same memory file.
+
+## The plan
+
+A plan maps every acceptance criterion to a test and to the files that will change, and says which knowledge it was built from. It is the link between the story and the code.
 
 ```markdown
 ---
@@ -24,44 +28,46 @@ story-hash: <64 hex chars>
 - src/Api/Books/**
 - tests/Api.Tests/BookTests.cs
 
+## Sources
+- knowledge/user-stories/CSX-123.md
+- knowledge/data-model/data-model.md
+
 ## Questions
 - (none)
 ```
 
-| Part | Meaning |
-|------|---------|
-| `story` | The story ID. Must equal the ID in the branch name. |
-| `story-hash` | sha256 of the story file (line endings normalised to LF) at planning time. Print the current value with `node harness/check.mjs hash <ID>`. |
-| Plan | One row per acceptance criterion: the test that proves it and the files that implement it. |
-| Planned changes | Bullets, each a path or glob and nothing else (backticks optional). The first path segment is a named folder. Together they bound the change set. |
-| Questions | Anything Copilot could not settle from the story, the data model or the project context. `- (none)` when there are none; otherwise one dash bullet per question. |
+What to look at when you review a plan:
 
-## What the pull-request check does with it
+- **Plan.** One row per acceptance criterion. Each test would fail if the criterion were not met.
+- **Planned changes.** No wider than the story. A named file or one feature folder, not `src/**`.
+- **Sources.** The knowledge files the plan relied on. If the story touches a screen or a component and no design or UI/UX file is listed, ask why.
+- **Questions.** `- (none)`. A question is closed by the story owner, not by Copilot: either "leave it out", or a change to the story or the knowledge on a maintenance branch.
 
-| Code | Fails when |
-|------|------------|
-| `TRACE_MISSING` | There is no trace for the story. |
-| `TRACE_STORY` | `story` is not the branch's story ID. |
-| `TRACE_STALE` | `story-hash` differs from the current story file. The story changed after planning. |
-| `QUESTIONS` | "Questions" holds any line other than `- (none)`, or the section is missing or empty. |
-| `SCOPE` | A changed file is neither the trace itself nor matched by a "Planned changes" glob (one finding per file), or a planned glob starts with a wildcard. |
+The pull-request check fails when a changed file is outside "Planned changes" (`SCOPE`), when "Sources" is missing or names something that is not a file under `knowledge/` (`PLAN_SOURCES`), when a question is open (`QUESTIONS`), and when the story changed after the plan was written (`TRACE_STALE`).
 
-## Open questions block merge
+## The note
 
-A question is a correct outcome. It means the story, the data model or the context did not say enough, and Copilot stopped instead of guessing.
+A note says what a finished story left behind, for the stories that come after it.
 
-A person closes a question. Copilot does not answer its own.
+```markdown
+## Built
+- POST /books: src/Api/Books/BookEndpoints.cs
 
-| The answer is | What happens |
-|---------------|--------------|
-| "Leave it out" | Tell Copilot. It removes the bullet and carries on with the rest. |
-| Something that changes or clarifies what must be built | The answer belongs in the story, the data model or the context, so the reviewer and the check see the same specification. Change it on a maintenance branch, merge or rebase the story branch on `main`, then ask Copilot to use the `story-change-impact` skill if the story file changed, or to re-plan the open question if only the data model, the context or the allow-list changed. |
+## Decisions
+- ISBNs are stored without hyphens; the story did not say.
 
-Do not close the second kind by deleting the bullet or by answering only in chat. A reviewer cannot see a chat.
+## For later stories
+- BookTests.NewBook() creates a book with a unique ISBN; reuse it.
+```
 
-## Review checklist for a trace
+What to look at when you review a note: it claims nothing the diff does not show, and "Decisions" lists every choice the story and the knowledge left open. A decision that should bind the whole project belongs in `knowledge/context/`, on a maintenance branch.
 
-- Every AC in the story has a row, and the test named in it would fail without the change.
-- No row covers something the story does not ask for.
-- "Planned changes" is as narrow as the plan allows. A glob such as `src/**` defeats the `SCOPE` check.
-- No planned path is a protected path (`.github/`, `harness/`, `knowledge/user-stories/`, `knowledge/data-model/`, `knowledge/context/`, `eval/`, `.vscode/`, `README.md`, the files directly under `docs/`, or any `AGENTS.md`).
+The pull-request check fails with `NOTE_MISSING` when product code changed and the note does not exist.
+
+## What does not go here
+
+- Project knowledge (stories, data model, design, UI/UX): that is `knowledge/`, and people own it.
+- Chat transcripts, to-do lists or logs.
+- Copilot's built-in Memory feature is separate: it is stored by GitHub, cannot be reviewed or edited, and the harness does not rely on it.
+
+`memory/README.md` itself is a protected file. The files under `plans/` and `notes/` are not.

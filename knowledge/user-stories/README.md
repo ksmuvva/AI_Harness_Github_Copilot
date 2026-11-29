@@ -70,7 +70,7 @@ Changing a `ready` story:
 
 1. Change it on a `stories/<slug>` branch and merge that first.
 2. Never renumber AC IDs. Append new ones, and do not reuse the number of a removed AC. Tests carry the IDs.
-3. Any change alters the story hash, so an existing trace fails with `TRACE_STALE`. On the story branch, merge `main` and ask Copilot to use the `story-change-impact` skill.
+3. Any change alters the story hash, so an existing plan fails with `TRACE_STALE`. On the story branch, merge `main` and ask Copilot to use the `story-change-impact` skill.
 
 ## Dependencies and blockers
 

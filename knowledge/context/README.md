@@ -25,7 +25,7 @@ This public template ships it empty, apart from `stack.md`. Add your own files i
 ## How it is used
 
 - The guidance files point Copilot at this folder when a story needs project background.
-- If a story conflicts with a file here, Copilot records a question in the trace. It does not pick a side.
+- If a story conflicts with a file here, Copilot records a question in the plan. It does not pick a side.
 
 ## How it is changed
 
