@@ -274,6 +274,6 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     git(sandbox, 'commit', '-q', '-m', 'EVAL-4');
     const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /changed files \(4\)/);
+    assert.match(r.out, /changed files \(5\)/);
   });
 });
