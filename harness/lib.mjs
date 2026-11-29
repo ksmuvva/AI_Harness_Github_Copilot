@@ -215,6 +215,10 @@ export function blockers(stories, id) {
   return (byId.get(id)?.dependsOn ?? []).filter((d) => byId.get(d)?.status !== 'done');
 }
 
+// The same, with each one's status, for messages: "CSX-3 (draft)", "CSX-99 (missing)".
+export const blockerLabels = (stories, id) =>
+  blockers(stories, id).map((d) => `${d} (${stories.find((s) => s.id === d)?.status || 'missing'})`);
+
 // CSX-2 sorts before CSX-10.
 const byStoryId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 

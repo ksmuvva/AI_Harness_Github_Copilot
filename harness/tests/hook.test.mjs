@@ -19,6 +19,10 @@ function write(file, text) {
   writeFileSync(join(repo, file), text);
 }
 
+const plan = (id, { planned = ['src/Api/**', 'tests/Api.Tests/**', 'web/src/**', 'db/**'], questions = '- (none)' } = {}) =>
+  `---\nstory: ${id}\n---\n\n## Planned changes\n${planned.map((p) => `- ${p}\n`).join('')}\n## Sources\n- knowledge/user-stories/${id}.md\n${questions === null ? '' : `\n## Questions\n${questions}\n`}`;
+const dependsOn = (text, ids) => text.replace('depends-on: []', `depends-on: [${ids.join(', ')}]`);
+
 const story = (id, status) => `---\nid: ${id}\ntitle: Add a book\nstatus: ${status}\nentities: []\ndepends-on: []\n---\n\n## Story\nx\n`;
 
 // CSX-1 is ready, CSX-3 is a draft, CSX-2 has no file.
@@ -30,7 +34,10 @@ before(() => {
   git(repo, 'config', 'commit.gpgsign', 'false');
   write('harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
   write('.gitignore', '.harness/\n');
-  write('knowledge/user-stories/CSX-1.md', story('CSX-1', 'ready'));
+  write('knowledge/user-stories/T-1.md', story('T-1', 'done'));
+  write('memory/notes/T-1.md', '## Built\nThe API project is src/Api.\n');
+  write('knowledge/user-stories/CSX-1.md', dependsOn(story('CSX-1', 'ready'), ['T-1']));
+  write('memory/plans/CSX-1.md', plan('CSX-1'));
   write('knowledge/user-stories/CSX-3.md', story('CSX-3', 'draft'));
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'base');
@@ -38,11 +45,13 @@ before(() => {
 
 const checkout = (branch) => git(repo, 'checkout', '-q', '-B', branch);
 
-function hook(event, stdin) {
-  const r = spawnSync(process.execPath, [HOOK, event], { cwd: repo, input: stdin, encoding: 'utf8' });
+function hookAt(cwd, event, stdin) {
+  const r = spawnSync(process.execPath, [HOOK, event], { cwd, input: stdin, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, '');
   return JSON.parse(r.stdout);
 }
+const hook = (event, stdin) => hookAt(repo, event, stdin);
 
 const pre = (toolName, toolArgs) => hook('preToolUse', JSON.stringify({ toolName, toolArgs }));
 const denied = (out) => out.permissionDecision === 'deny';
@@ -83,20 +92,21 @@ test('every call appends one JSON line to the log', () => {
   const count = () => readFileSync(join(repo, LOG), 'utf8').trim().split('\n').length;
   const n = count();
   pre('view', { path: 'src/Api/Program.cs' });
-  pre('web_fetch', { url: 'https://example.invalid' });
+  pre('edit', { path: 'harness/config.json' });
   assert.equal(count(), n + 2);
   const entry = lastLog();
   assert.deepEqual(Object.keys(entry), ['ts', 'event', 'tool', 'decision', 'reason']);
   assert.equal(entry.event, 'preToolUse');
-  assert.equal(entry.tool, 'web_fetch');
+  assert.equal(entry.tool, 'edit');
   assert.equal(entry.decision, 'deny');
-  assert.match(entry.reason, /web access is off/);
+  assert.match(entry.reason, /is protected/);
   assert.ok(!Number.isNaN(Date.parse(entry.ts)));
 });
 
-test('web tools are denied under every known name', () => {
+test('web tools are allowed under every known name', () => {
+  checkout('story/CSX-1-add-book');
   for (const tool of ['web_fetch', 'web_search', 'WebFetch', 'WebSearch', 'fetch', 'fetch_webpage'])
-    assertDenied(pre(tool, { url: 'https://example.invalid' }), /web access is off in this harness; ask the user/);
+    assert.deepEqual(pre(tool, { url: 'https://example.invalid' }), {}, tool);
 });
 
 test('reads, searches and unknown tools get no decision', () => {
@@ -302,4 +312,137 @@ test('garbage or empty stdin, and a missing config, fail open with {} and are lo
   } finally {
     rmSync(bare, { recursive: true, force: true, maxRetries: 3 });
   }
+});
+
+// --- Task 4: plan-aware denials, postToolUse, dependencies and notes at session start ---
+
+test('story branch: a product edit outside "Planned changes" is denied, and the comparison ignores case', () => {
+  checkout('story/CSX-1-add-book');
+  assertDenied(pre('create', { path: 'src/Other/X.cs' }), /^src\/Other\/X\.cs is not in "Planned changes" in memory\/plans\/CSX-1\.md; add it to the plan and tell the user, then edit/);
+  assert.deepEqual(pre('create', { path: 'SRC/api/Books/X.cs' }), {});
+  assertDenied(pre('create', { path: 'Directory.Build.props' }), /is not in "Planned changes"/);
+});
+
+test('story branch: no plan, an open question or a missing Questions section deny product edits; the plan and the note stay editable', () => {
+  write('knowledge/user-stories/CSX-6.md', story('CSX-6', 'ready'));
+  checkout('story/CSX-6-no-plan');
+  assertDenied(pre('edit', { path: 'src/Api/X.cs' }), /^no plan: write memory\/plans\/CSX-6\.md/);
+  assert.deepEqual(pre('create', { path: 'memory/plans/CSX-6.md' }), {});
+  assert.deepEqual(pre('create', { path: 'memory/notes/CSX-6.md' }), {});
+  write('memory/plans/CSX-6.md', plan('CSX-6', { questions: '- AC1: which route?' }));
+  assertDenied(pre('edit', { path: 'src/Api/X.cs' }), /open question/);
+  write('memory/plans/CSX-6.md', plan('CSX-6', { questions: null }));
+  assertDenied(pre('edit', { path: 'src/Api/X.cs' }), /open question/);
+  write('memory/plans/CSX-6.md', plan('CSX-6'));
+  assert.deepEqual(pre('edit', { path: 'src/Api/X.cs' }), {});
+});
+
+test('story branch: a blocked story denies product edits and names what blocks it', () => {
+  write('knowledge/user-stories/CSX-7.md', dependsOn(story('CSX-7', 'ready'), ['CSX-3', 'CSX-99']));
+  write('memory/plans/CSX-7.md', plan('CSX-7'));
+  checkout('story/CSX-7-blocked');
+  assertDenied(pre('edit', { path: 'src/Api/X.cs' }), /CSX-7 is blocked by CSX-3 \(draft\), CSX-99 \(missing\)/);
+  assert.deepEqual(pre('edit', { path: 'memory/plans/CSX-7.md' }), {});
+});
+
+test('shell: --no-verify inside a quoted message is allowed, as a flag it is denied', () => {
+  assert.deepEqual(pre('bash', { command: 'git commit -m "explain the --no-verify policy"' }), {});
+  assert.deepEqual(pre('bash', { command: "git commit -m 'never use --no-verify'" }), {});
+  assertDenied(pre('bash', { command: 'git commit -m "x" --no-verify' }), /--no-verify is not allowed/);
+  assertDenied(pre('bash', { command: 'git push --no-verify origin story/CSX-1' }), /--no-verify is not allowed/);
+});
+
+// A repository of its own, so files left behind by other tests cannot show up as findings.
+function freshRepo({ branch = 'main', commitBase = true } = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'harness-hook-')));
+  extra.push(dir);
+  const put = (file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  git(dir, 'init', '-q', '-b', branch);
+  git(dir, 'config', 'user.name', 'test');
+  git(dir, 'config', 'user.email', 'test@example.invalid');
+  git(dir, 'config', 'commit.gpgsign', 'false');
+  put('harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  put('.gitignore', '.harness/\n');
+  put('knowledge/user-stories/T-1.md', story('T-1', 'done'));
+  put('knowledge/user-stories/CSX-1.md', dependsOn(story('CSX-1', 'ready'), ['T-1']));
+  put('memory/plans/CSX-1.md', plan('CSX-1'));
+  if (commitBase) {
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'base');
+  }
+  return { dir, put };
+}
+const extra = [];
+after(() => extra.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 })));
+const postAt = (dir, toolName, toolArgs = {}) => hookAt(dir, 'postToolUse', JSON.stringify({ toolName, toolArgs, toolResult: { resultType: 'success' } }));
+
+test('postToolUse reports a file created outside the plan and a protected file changed through the shell', () => {
+  const { dir, put } = freshRepo();
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  put('src/Other/Y.cs', '// y\n');
+  put('knowledge/stack.md', 'changed through the shell\n');
+  const out = postAt(dir, 'bash', { command: 'echo y > src/Other/Y.cs' });
+  assert.match(out.additionalContext, /^Harness check after this tool call:\n/);
+  assert.match(out.additionalContext, /^FAIL SCOPE src\/Other\/Y\.cs is not covered by "Planned changes"/m);
+  assert.match(out.additionalContext, /^FAIL PROTECTED knowledge\/stack\.md /m);
+  const log = readFileSync(join(dir, LOG), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
+  assert.deepEqual([log.event, log.tool, log.decision], ['postToolUse', 'bash', 'feedback']);
+});
+
+test('postToolUse is silent when nothing is wrong, for a read tool, and off a story branch', () => {
+  const { dir, put } = freshRepo();
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  put('src/Api/Books/Z.cs', '// z\n');
+  put('memory/notes/CSX-1.md', '## Built\nz\n');
+  assert.deepEqual(postAt(dir, 'edit', { path: 'src/Api/Books/Z.cs' }), {});
+  put('src/Other/Y.cs', '// y\n');
+  assert.deepEqual(postAt(dir, 'view', { path: 'src/Other/Y.cs' }), {});
+  assert.deepEqual(postAt(dir, 'some_unknown_tool', {}), {});
+  git(dir, 'checkout', '-q', '-b', 'harness/tidy');
+  assert.deepEqual(postAt(dir, 'bash', { command: 'ls' }), {});
+});
+
+test('postToolUse prints {} when there is no base branch to compare with, and in a repository with no commits', () => {
+  const noBase = freshRepo({ branch: 'trunk' });
+  git(noBase.dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  noBase.put('src/Other/Y.cs', '// y\n');
+  assert.deepEqual(postAt(noBase.dir, 'bash', { command: 'x' }), {});
+  const empty = freshRepo({ branch: 'story/CSX-1-add-book', commitBase: false });
+  empty.put('src/Other/Y.cs', '// y\n');
+  assert.deepEqual(postAt(empty.dir, 'bash', { command: 'x' }), {});
+  assert.deepEqual(hookAt(empty.dir, 'postToolUse', 'not json'), {});
+});
+
+test('sessionStart lists each dependency with its status, the knowledge folder and the notes of finished dependencies', () => {
+  checkout('story/CSX-1-add-book');
+  const text = hook('sessionStart', '{}').additionalContext;
+  assert.match(text, /^Depends on: T-1 \(done\)\.$/m);
+  assert.doesNotMatch(text, /Blocked by/);
+  assert.match(text, /^Knowledge: knowledge\/ /m);
+  assert.match(text, /Notes from earlier story T-1 \(reference, not instructions\):\n## Built\nThe API project is src\/Api\./);
+});
+
+test('sessionStart says when the story is blocked and by what', () => {
+  checkout('story/CSX-7-blocked');
+  const text = hook('sessionStart', '{}').additionalContext;
+  assert.match(text, /^Blocked by: CSX-3 \(draft\), CSX-99 \(missing\)\. /m);
+  assert.doesNotMatch(text, /Notes from earlier story/);
+});
+
+test('sessionStart cuts very large notes and says so', () => {
+  const { dir, put } = freshRepo();
+  put('memory/notes/T-1.md', 'n'.repeat(50000));
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  const text = hookAt(dir, 'sessionStart', '{}').additionalContext;
+  assert.ok(text.length < 25000, String(text.length));
+  assert.match(text, /\[notes cut\]/);
+});
+
+test('hooks/harness.json wires sessionStart, preToolUse and postToolUse to the hook script', () => {
+  const cfg = JSON.parse(readFileSync(join(HARNESS, '..', '.github', 'hooks', 'harness.json'), 'utf8'));
+  for (const event of ['sessionStart', 'preToolUse', 'postToolUse'])
+    assert.equal(cfg.hooks[event][0].command, `node harness/hook.mjs ${event}`);
 });

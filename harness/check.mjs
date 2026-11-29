@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  backlogReport, badSource, blockers, branchKind, bullets, changedFiles, git, lintStory, loadConfig, loadStories, matchesAny,
+  backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, git, lintStory, loadConfig, loadStories, matchesAny,
   newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
 } from './lib.mjs';
 
@@ -86,8 +86,7 @@ function storyChecks(root, cfg, id, base, files) {
     if (data.status !== 'ready') add('STORY_NOT_READY', `${storyFile} is ${data.status || 'not ready'}; only a ready story is built, and a code owner sets that on a maintenance branch`);
     acIds = bullets(sections(body)['acceptance criteria']).map((b) => b.match(/^\*\*(AC\d+)\*\*/)?.[1]).filter(Boolean);
 
-    const stories = loadStories(root, cfg);
-    const waits = blockers(stories, id).map((d) => `${d} (${stories.find((s) => s.id === d)?.status || 'missing'})`);
+    const waits = blockerLabels(loadStories(root, cfg), id);
     if (waits.length) add('STORY_BLOCKED', `${storyFile} waits for ${waits.join(', ')}; a story is built only when every story in depends-on is done`);
   }
 
