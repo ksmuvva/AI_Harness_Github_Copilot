@@ -3,7 +3,7 @@
 This file is the single place for technology choices and versions.
 
 - The repository owner maintains it. Copilot never edits it.
-- Skills and instruction files defer to it. Where they need a version they say "the versions in `docs/context/stack.md`" instead of repeating a number.
+- Skills and instruction files defer to it. Where they need a version they say "the versions in `knowledge/stack.md`" instead of repeating a number.
 - Changing a choice or a version is a maintenance-branch change (`harness/<slug>`) with code-owner review. See `docs/harness.md`, "Update the stack".
 
 ## Choices and versions
@@ -31,4 +31,4 @@ Target framework for every .NET project: `net10.0`.
 - Where the table says "as allow-listed", use the current stable release of the allow-listed package that supports the runtime above.
 - These are defaults shipped with the template. The owner should review them before the first story is built.
 
-`eval/fixture/docs/context/stack.md` is a copy of this file used by the eval sandbox. Update both in the same pull request.
+`eval/fixture/knowledge/stack.md` is a copy of this file used by the eval sandbox. Update both in the same pull request.
