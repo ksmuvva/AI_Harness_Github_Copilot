@@ -1,14 +1,27 @@
 // Shared helpers for check.mjs, hook.mjs and eval.mjs. Node standard library only.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 
 const slash = (p) => String(p).replace(/\\/g, '/');
 
+// A config written before these keys existed (an older base branch) still works.
+export const withDefaults = (config) => ({ knowledgeDir: 'knowledge', notesDir: 'memory/notes', ...config });
+
 export function loadConfig(root) {
-  return JSON.parse(readFileSync(join(root, 'harness/config.json'), 'utf8'));
+  return withDefaults(JSON.parse(readFileSync(join(root, 'harness/config.json'), 'utf8')));
 }
+
+// Tool names the Copilot runtime sends to hooks, by what the tool can do. GitHub documents these names;
+// which of them VS Code sends is confirmed only by a live session (see `check.mjs doctor`).
+const TOOL_KINDS = [
+  ['web', /^(web_?fetch|web_?search|fetch|fetch_webpage)$/i],
+  ['edit', /^(create|edit|str_replace_editor|apply_patch|write|multiedit|insert_edit_into_file|replace_string_in_file|create_file)$/i],
+  ['shell', /^(bash|powershell|shell|run_in_terminal|execute)$/i],
+  ['other', /^(view|read|glob|grep|rg|search|task|ask_user|update_todo|todo|sql|store_memory|vote_memory|read_memories)$/i],
+];
+export const toolKind = (name) => TOOL_KINDS.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
 
 // Anchored, case-sensitive. '**/' also matches zero directories, so '**/*.sql' matches 'a.sql'.
 export function globToRegExp(glob) {
@@ -87,6 +100,60 @@ export const openQuestions = (sectionText) =>
   String(sectionText ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^[-*+]\s*\(none\)$/i.test(l));
 
 // The frontmatter status line is left out, so setting a story to done does not make its plan stale.
+const listed = (sectionText) =>
+  bullets(sectionText).map((b) => b.replace(/`/g, '').trim().replace(/^\.\//, '')).filter((b) => b && b.toLowerCase() !== '(none)');
+
+// The plan for a story, or null when it has none. questions and sources are null when their section is missing or empty.
+export function planInfo(root, config, id) {
+  const file = `${config.traceDir}/${id}.md`;
+  if (!existsSync(join(root, file))) return null;
+  const { data, body } = parseFrontmatter(readFileSync(join(root, file), 'utf8'));
+  const sec = sections(body);
+  const filled = (name) => sec.has(name) && sec[name].trim() !== '';
+  return {
+    file,
+    story: String(data.story ?? ''),
+    hash: String(data['story-hash'] ?? '').toLowerCase(),
+    planned: listed(sec['planned changes']),
+    questions: filled('questions') ? openQuestions(sec.questions) : null,
+    sources: filled('sources') ? listed(sec.sources).map((s) => s.replace(/#.*$/, '')) : null,
+  };
+}
+
+// The checks that need only file paths: protected paths, files outside the plan, packages outside the allow-list.
+// Shared by `check.mjs pr` and the postToolUse hook.
+export function scopeFindings(root, config, id, base, files) {
+  const out = [];
+  const add = (code, message) => out.push({ code, message });
+  // Without case: Knowledge/x.md lands inside knowledge/ on a Windows or macOS clone.
+  const protectedGlobs = config.protectedPaths.map((g) => g.toLowerCase());
+  for (const f of files) if (matchesAny(f.toLowerCase(), protectedGlobs)) add('PROTECTED', `${f} must not change on a story branch`);
+
+  const plan = planInfo(root, config, id);
+  if (plan) {
+    const own = [plan.file, `${config.notesDir}/${id}.md`];
+    // A wildcard in the first path segment covers the whole repo, which would make SCOPE a no-op.
+    for (const g of plan.planned) if (/^[^/]*[*?]/.test(g)) add('SCOPE', `planned glob "${g}" is too broad; start it with a named folder`);
+    for (const f of files)
+      if (!own.includes(f) && !matchesAny(f, plan.planned)) add('SCOPE', `${f} is not covered by "Planned changes" in ${plan.file}`);
+  }
+
+  for (const p of newPackages(root, base, files, config))
+    add('PACKAGE', `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages`);
+  return out;
+}
+
+// A plan source must be a file under the knowledge folder. Returns the reason it is not, or null.
+export function badSource(root, config, source) {
+  const path = posix.normalize(source);
+  if (!path.startsWith(`${config.knowledgeDir}/`)) return `is not under ${config.knowledgeDir}/`;
+  try {
+    return statSync(join(root, path)).isFile() ? null : 'is not a file';
+  } catch {
+    return 'does not exist';
+  }
+}
+
 export function storyHash(text) {
   const lf = String(text).replace(/\r\n/g, '\n');
   const m = lf.match(/^(\uFEFF?---[ \t]*\n)([\s\S]*?\n)?(---[ \t]*(?:\n|$))/);

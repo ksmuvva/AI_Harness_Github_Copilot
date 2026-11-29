@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, loadStories,
+  backlogReport, blockers, loadStories, planInfo, toolKind,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -447,4 +447,30 @@ test('loadStories reads every story file and survives an empty or malformed one'
 
 test('loadStories returns nothing when the story folder does not exist', () => {
   assert.deepEqual(loadStories(tempDir(), { storyDir: 'knowledge/user-stories' }), []);
+});
+
+// --- Task 3: tool kinds and plan parsing ---
+
+test('toolKind sorts tool names into edit, shell, web, other or unknown', () => {
+  for (const n of ['edit', 'create', 'create_file', 'apply_patch', 'str_replace_editor', 'replace_string_in_file', 'Write', 'MultiEdit']) assert.equal(toolKind(n), 'edit', n);
+  for (const n of ['bash', 'powershell', 'run_in_terminal', 'execute', 'shell']) assert.equal(toolKind(n), 'shell', n);
+  for (const n of ['fetch', 'web_fetch', 'web_search', 'WebFetch', 'fetch_webpage']) assert.equal(toolKind(n), 'web', n);
+  for (const n of ['view', 'glob', 'grep', 'rg', 'task', 'ask_user', 'update_todo', 'read', 'store_memory']) assert.equal(toolKind(n), 'other', n);
+  for (const n of ['editFiles', 'runInTerminal', 'terminal', '', undefined]) assert.equal(toolKind(n), null, String(n));
+});
+
+test('planInfo reads planned changes, questions and sources, and tells a missing section from an empty one', () => {
+  const root = tempDir();
+  const cfg = { traceDir: 'memory/plans' };
+  assert.equal(planInfo(root, cfg, 'CSX-1'), null);
+  write(root, 'memory/plans/CSX-1.md', '---\nstory: CSX-1\nstory-hash: ABC\n---\n\n## Planned changes\n- `src/Api/**`\n- ./tests/X.cs\n\n## Sources\n- `knowledge/design/a.md#cases`\n\n## Questions\n- (none)\n');
+  assert.deepEqual(planInfo(root, cfg, 'CSX-1'), {
+    file: 'memory/plans/CSX-1.md', story: 'CSX-1', hash: 'abc',
+    planned: ['src/Api/**', 'tests/X.cs'], questions: [], sources: ['knowledge/design/a.md'],
+  });
+  write(root, 'memory/plans/CSX-2.md', '---\nstory: CSX-2\n---\n\n## Planned changes\n- (none)\n\n## Questions\n1. Which route?\n');
+  const p = planInfo(root, cfg, 'CSX-2');
+  assert.deepEqual([p.planned, p.questions, p.sources, p.hash], [[], ['1. Which route?'], null, '']);
+  write(root, 'memory/plans/CSX-3.md', '---\nstory: CSX-3\n---\n\n## Questions\n\n');
+  assert.equal(planInfo(root, cfg, 'CSX-3').questions, null);
 });

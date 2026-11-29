@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Enforcement checks. Prints `FAIL <CODE> <message>` per finding, then PASS or FAILED (<n>).
 // Exit 0 pass, 1 findings, 2 usage or environment error.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  branchKind, bullets, changedFiles, git, lintStory, loadConfig, matchesAny,
-  newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
+  backlogReport, badSource, blockers, branchKind, bullets, changedFiles, git, lintStory, loadConfig, loadStories, matchesAny,
+  newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
   lint-stories                          lint every story file
+  backlog                               show what can start, what is blocked and the build order
   hash <ID>                             print the story hash for a trace file
   pr [--base <ref>] [--branch <name>]   check the change set (base defaults to origin/main)
   doctor                                check the local set-up`;
@@ -21,11 +22,10 @@ const REQUIRED_FILES = [
   'harness/config.json',
 ];
 // Built from parts so this source does not spell another assistant's name.
-const SECOND_SOURCES = ['.cl' + 'aude', 'CL' + 'AUDE.md', 'AGENTS.md', 'GEMINI.md', '.agents'];
+const SECOND_SOURCES = ['.cl' + 'aude', 'CL' + 'AUDE.md', 'CL' + 'AUDE.local.md', 'AGENTS.md', 'GEMINI.md', '.agents', '.github/copilot/settings.json'];
 const BUILD_OUTPUT = /(^|\/)(bin|obj|node_modules)\//;
 
 const read = (root, file) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : null);
-const isOpen = (bullet) => bullet.toLowerCase() !== '(none)';
 
 function config(root) {
   try {
@@ -39,12 +39,22 @@ const lintFile = (root, cfg, file) =>
   lintStory(root, cfg, file).map((f) => ({ code: f.code, message: `${file}: ${f.message}` }));
 
 function lintAll(root, cfg) {
-  const dir = join(root, cfg.storyDir);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.md') && !f.startsWith('_') && f !== 'README.md')
-    .sort()
-    .flatMap((f) => lintFile(root, cfg, `${cfg.storyDir}/${f}`));
+  const stories = loadStories(root, cfg);
+  return [
+    ...stories.flatMap((s) => lintFile(root, cfg, s.file)),
+    ...backlogReport(stories).problems,
+  ];
+}
+
+function backlog(root, cfg) {
+  const r = backlogReport(loadStories(root, cfg));
+  const list = (ids) => ids.join(', ') || '(none)';
+  console.log(`Counts: ${r.counts.draft} draft, ${r.counts.ready} ready, ${r.counts.done} done`);
+  console.log(`Can start now: ${list(r.startable)}`);
+  console.log(`Blocked:${r.blocked.length ? '' : ' (none)'}`);
+  for (const b of r.blocked) console.log(`  ${b.id} waits for ${b.by.join(', ')}`);
+  console.log(`Build order: ${list(r.order)}`);
+  return lintAll(root, cfg);
 }
 
 function untestedAcs(root, cfg, id, acIds) {
@@ -65,6 +75,7 @@ function storyChecks(root, cfg, id, base, files) {
   const add = (code, message) => out.push({ code, message });
   const storyFile = `${cfg.storyDir}/${id}.md`;
   const traceFile = `${cfg.traceDir}/${id}.md`;
+  const noteFile = `${cfg.notesDir}/${id}.md`;
 
   const story = read(root, storyFile);
   let acIds = [];
@@ -74,36 +85,38 @@ function storyChecks(root, cfg, id, base, files) {
     const { data, body } = parseFrontmatter(story);
     if (data.status !== 'ready') add('STORY_NOT_READY', `${storyFile} is ${data.status || 'not ready'}; only a ready story is built, and a code owner sets that on a maintenance branch`);
     acIds = bullets(sections(body)['acceptance criteria']).map((b) => b.match(/^\*\*(AC\d+)\*\*/)?.[1]).filter(Boolean);
+
+    const stories = loadStories(root, cfg);
+    const waits = blockers(stories, id).map((d) => `${d} (${stories.find((s) => s.id === d)?.status || 'missing'})`);
+    if (waits.length) add('STORY_BLOCKED', `${storyFile} waits for ${waits.join(', ')}; a story is built only when every story in depends-on is done`);
   }
 
-  // Without case: User-Stories/x.md lands inside user-stories/ on a Windows or macOS clone.
-  const protectedGlobs = cfg.protectedPaths.map((g) => g.toLowerCase());
-  for (const f of files) if (matchesAny(f.toLowerCase(), protectedGlobs)) add('PROTECTED', `${f} must not change on a story branch`);
+  const scope = scopeFindings(root, cfg, id, base, files);
+  out.push(...scope.filter((f) => f.code === 'PROTECTED'));
 
-  const trace = read(root, traceFile);
-  if (trace === null) add('TRACE_MISSING', `${traceFile} does not exist; use the plan-story skill first`);
+  const plan = planInfo(root, cfg, id);
+  if (plan === null) add('TRACE_MISSING', `${traceFile} does not exist; use the plan-story skill first`);
   else {
-    const { data, body } = parseFrontmatter(trace);
-    const sec = sections(body);
-    if (data.story !== id) add('TRACE_STORY', `${traceFile} is for story "${data.story ?? ''}", not ${id}`);
-    if (story !== null && String(data['story-hash']).toLowerCase() !== storyHash(story))
+    if (plan.story !== id) add('TRACE_STORY', `${traceFile} is for story "${plan.story}", not ${id}`);
+    if (story !== null && plan.hash !== storyHash(story))
       add('TRACE_STALE', `${storyFile} changed after ${traceFile} was written; use the story-change-impact skill`);
-    const open = openQuestions(sec.questions);
     // Fails closed: a question under another heading, or a section left empty, must not read as "none".
-    if (!sec.has('questions') || !sec.questions.trim())
+    if (plan.questions === null)
       add('QUESTIONS', `${traceFile} needs a "## Questions" section holding "- (none)" or one "- " bullet per question`);
-    else if (open.length) add('QUESTIONS', `${traceFile} has ${open.length} open question(s)`);
-    const planned = bullets(sec['planned changes'])
-      .map((b) => b.replace(/`/g, '').trim().replace(/^\.\//, ''))
-      .filter((b) => b && isOpen(b));
-    // A wildcard in the first path segment covers the whole repo, which would make SCOPE a no-op.
-    for (const g of planned) if (/^[^/]*[*?]/.test(g)) add('SCOPE', `planned glob "${g}" is too broad; start it with a named folder`);
-    for (const f of files)
-      if (f !== traceFile && !matchesAny(f, planned)) add('SCOPE', `${f} is not covered by "Planned changes" in ${traceFile}`);
+    else if (plan.questions.length) add('QUESTIONS', `${traceFile} has ${plan.questions.length} open question(s)`);
+    if (!plan.sources?.length)
+      add('PLAN_SOURCES', `${traceFile} needs a "## Sources" section listing the files under ${cfg.knowledgeDir}/ that the plan was built from`);
+    else
+      for (const s of plan.sources) {
+        const why = badSource(root, cfg, s);
+        if (why) add('PLAN_SOURCES', `source "${s}" in ${traceFile} ${why}`);
+      }
   }
 
-  for (const p of newPackages(root, base, files, cfg))
-    add('PACKAGE', `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages`);
+  out.push(...scope.filter((f) => f.code !== 'PROTECTED'));
+
+  if (files.some((f) => matchesAny(f, cfg.productPaths)) && !existsSync(join(root, noteFile)))
+    add('NOTE_MISSING', `${noteFile} does not exist; the implement-story skill writes it when the story is built`);
 
   for (const ac of untestedAcs(root, cfg, id, acIds))
     add('AC_UNTESTED', `no test under ${cfg.testPaths.join(', ')} carries the token ${id}/${ac}`);
@@ -132,7 +145,7 @@ function pr(root, cfg, opts) {
   }
   // The rules come from the base branch, so a branch cannot relax the config it is checked against.
   try {
-    cfg = JSON.parse(git(root, 'show', `${base}:./harness/config.json`));
+    cfg = withDefaults(JSON.parse(git(root, 'show', `${base}:./harness/config.json`)));
   } catch {
     // the base has no harness yet (first import): the working-tree config applies
   }
@@ -153,6 +166,8 @@ function pr(root, cfg, opts) {
     ...files
       .filter((f) => matchesAny(f, cfg.productPaths))
       .map((f) => ({ code: 'MAINT_PRODUCT', message: `${f} is product code and must not change on a maintenance branch` })),
+    ...newPackages(root, base, files, cfg)
+      .map((p) => ({ code: 'PACKAGE', message: `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages` })),
   ];
 }
 
@@ -191,6 +206,11 @@ function doctor(root) {
   console.log(`last hook call: ${log.at(-1)?.ts ?? '(never)'}`);
   console.log(`tools seen: ${[...new Set(log.map((e) => e.tool).filter(Boolean))].sort().join(', ') || '(none)'}`);
   console.log(`denies: ${log.filter((e) => e.decision === 'deny').length}`);
+  console.log(`events seen: ${[...new Set(log.map((e) => e.event).filter(Boolean))].sort().join(', ') || '(none)'}`);
+  // A warning, not a failure: until a live session has been logged, nobody knows every name VS Code sends.
+  const unknown = [...new Set(log.map((e) => e.tool).filter((name) => name && toolKind(name) === null))].sort();
+  if (unknown.length)
+    console.log(`NOT RECOGNISED: ${unknown.join(', ')} (the hook cannot check or block these tools; send this line to a code owner)`);
   return out;
 }
 
@@ -215,6 +235,7 @@ function main(argv) {
 
   if (command === 'doctor') return report(doctor(root));
   if (command === 'lint-stories') return report(lintAll(root, config(root)));
+  if (command === 'backlog') return report(backlog(root, config(root)));
   if (command === 'pr') return report(pr(root, config(root), opts));
   if (command === 'hash') {
     const cfg = config(root);
