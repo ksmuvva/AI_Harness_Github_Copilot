@@ -20,7 +20,7 @@ Check all six. If one fails, do not write code.
 
 ## For each AC, in story order
 
-1. **Write the test from the plan row**, carrying the AC token so the check can find it:
+1. **Write the tests from the plan row**: the unit tests for the logic, and the integration test carrying the AC token so the check can find it:
    - xUnit: `[Trait("AC", "CSX-123/AC1")]` on the test method
    - Gherkin: tag `@CSX-123/AC1` on the scenario
    - Playwright: in the title, `test('CSX-123/AC1 shows an error when the title is empty', ...)`
@@ -28,7 +28,7 @@ Check all six. If one fails, do not write code.
    Assert the observable result the AC states (status code, body, row, text on screen), not an internal detail.
 2. **Run it and see it fail for the expected reason**: the behaviour is missing. A compile error because the type you are about to write does not exist counts; a typo or a broken fixture does not. A test that passes before the code exists proves nothing, so fix the test.
 3. **Write the minimum code that makes it pass.** Use only tables and columns from the data model. Add nothing for later: no extra route, field, parameter, option or branch that this AC's test does not exercise.
-4. **Run the test again, then the whole suite**, so earlier ACs still hold.
+4. **Run the tests again, then the whole suite, unit and integration**, so earlier ACs still hold.
 5. Move to the next AC.
 
 Follow the stack skills for the kind of file you are writing (`dotnet-minimal-api`, `efcore-postgres`, `postgres-schema`, `dotnet-testing`, `web-ui-accessibility`); they say how, the story says what.
@@ -68,7 +68,7 @@ State only what the diff shows. Use `- (none)` for an empty section.
 
 Run these and read the output. Do not report a result you did not see.
 
-1. `dotnet test` (against the solution, or each test project under `tests/` if there is no solution file).
+1. `dotnet test` (against the solution, or each test project under `tests/` if there is no solution file). Every unit test and every integration test must pass on your machine; work with either kind missing or red is not finished.
 2. The web tests defined in `web/package.json`, if anything under `web/` changed.
 3. `node harness/check.mjs pr` (add `--base main` if `origin/main` is not available locally). It must end with `PASS`.
 

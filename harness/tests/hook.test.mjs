@@ -255,7 +255,7 @@ test('shell: installs, downloads, force pushes and --no-verify are denied', () =
     'git push origin +HEAD:main',
   ];
   for (const command of commands) assert.ok(denied(pre('bash', { command })), command);
-  assertDenied(pre('bash', { command: 'dotnet add package Testcontainers.PostgreSql' }), /added to the project file by hand and then restored/);
+  assertDenied(pre('bash', { command: 'dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL' }), /added to the project file by hand and then restored/);
   // The old pattern was quadratic here and ran past the hook timeout, which fails open.
   const started = Date.now();
   pre('bash', { command: 'dotnet add '.repeat(20000) });

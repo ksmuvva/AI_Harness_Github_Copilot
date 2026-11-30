@@ -154,13 +154,14 @@ story-hash: <64 hex chars>
 ---
 
 ## Plan
-| AC | Test | Files |
-|----|------|-------|
-| AC1 | tests/Api.Tests/BookTests.cs: Creating_a_book_returns_201 | src/Api/Books/BookEndpoints.cs |
+| AC | Integration test | Unit tests | Files |
+|----|------------------|------------|-------|
+| AC1 | tests/Api.IntegrationTests/BookTests.cs: Creating_a_book_returns_201 | tests/Api.UnitTests/IsbnTests.cs: An_isbn_with_hyphens_is_normalised | src/Api/Books/BookEndpoints.cs |
 
 ## Planned changes
 - src/Api/Books/**
-- tests/Api.Tests/BookTests.cs
+- tests/Api.IntegrationTests/BookTests.cs
+- tests/Api.UnitTests/IsbnTests.cs
 
 ## Sources
 - knowledge/user-stories/CSX-123.md
@@ -276,6 +277,8 @@ The codes `TRACE_*` keep their names from when the plan file was called a trace.
 ## 8. Laptop set-up
 
 `node harness/setup.mjs` checks Node 20 or later, git, and the ASP.NET Core runtime of the version in `knowledge/stack.md`. If one is missing it says so and stops with exit code 1. Otherwise it runs, when they apply: `dotnet restore` (a root solution file exists), `npm ci` in `web/` (a lock file exists) and `npx playwright install` in `web/` (`@playwright/test` is a dependency). `--check` runs the checks only. It installs nothing system-wide.
+
+Stories that use the database need a PostgreSQL server on the developer's machine, of the version in `knowledge/stack.md`, and the environment variable `TEST_POSTGRES` set to its connection string. The integration tests create and drop their own database on it. The set-up script does not check this, because most stories do not need it; the fixture and the commands to set the variable are in `.github/skills/dotnet-testing/postgres-fixture.md`. No container runtime is used anywhere.
 
 ## 9. Change the harness
 
@@ -412,6 +415,7 @@ Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section
 | Build only from the knowledge | The chat starts with where the knowledge is | `PLAN_SOURCES`, reviewer |
 | Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
 | Every acceptance criterion has a test | None | `AC_UNTESTED` |
+| Every change has unit tests and integration tests | None. Constitution rule 9 and the test instructions tell Copilot; the chat starts with the rule | None: no script can tell a unit test from an integration test. `dotnet-test` runs both; the reviewer and the `review-story` skill check that both exist |
 | Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
 | Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
 | No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |

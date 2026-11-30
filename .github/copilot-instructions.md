@@ -12,6 +12,7 @@ This repository builds a product one user story at a time with GitHub Copilot. `
 6. **Only allow-listed packages and the stack in `knowledge/stack.md`.** The allow-list is in `harness/config.json`. No new packages, tools or services.
 7. **Never edit a protected path on a story branch:** `knowledge/`, `.github/`, `harness/`, `eval/`, `.vscode/`, `.azuredevops/`, `azure-pipelines.yml`, `README.md`, `docs/*.md`, `memory/README.md`, `.gitignore`, `.gitattributes`, `THIRD-PARTY-NOTICES.md`, any `AGENTS.md`. Code owners change those on maintenance branches.
 8. **Plan before code.** No product file changes until `memory/plans/<ID>.md` exists, has no open question, lists the file under "Planned changes", and the user has approved it.
+9. **Every change is proven by unit tests and integration tests.** Unit tests for the logic you add or change, and an integration test for each AC. Run them locally and see them pass before you report.
 
 ## Working rules
 
@@ -79,7 +80,7 @@ In this repository "the user's request" is the story's ACs, and the success crit
 2. Use the `plan-story` skill. It writes `memory/plans/<ID>.md`. Show the plan, then stop and wait for the go-ahead.
 3. Use the `implement-story` skill: one AC at a time, failing test first, inside the planned files. It ends by writing `memory/notes/<ID>.md`.
 4. If the story changed after planning, use the `story-change-impact` skill.
-5. Finish only when `dotnet test`, the web tests if `web/` changed, and `node harness/check.mjs pr` pass.
+5. Finish only when `dotnet test` (every unit and integration test), the web tests if `web/` changed, and `node harness/check.mjs pr` pass.
 
 Other skills: `review-story` (read-only review of a branch), `write-user-story`, `import-stories` and `analyse-backlog` (maintenance branches only). If a skill does not load by name, read `.github/skills/<name>/SKILL.md` and follow it.
 

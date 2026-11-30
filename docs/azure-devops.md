@@ -13,7 +13,7 @@ A repository administrator does this once. Until it is done, the check reports p
 | 3. Require the pipeline | Same page, **Build Validation > +** | Select the pipeline, **Trigger: Automatic**, **Policy requirement: Required**. |
 | 4. Require code-owner review | Same page, **Automatically included reviewers > +** | Add your code owners as **Required** for these paths: `/knowledge/*`, `/.github/*`, `/harness/*`, `/eval/*`, `/.vscode/*`, `/.azuredevops/*`, `/azure-pipelines.yml`, `/README.md`, `/docs/*`, `/Directory.Build.props`, `/Directory.Packages.props`, `/NuGet.config`, `/global.json`. |
 
-The pipeline has three jobs: `harness-check` (the harness unit tests and `check.mjs pr`, using the target branch's copy of the script), `dotnet-test` and `web-test` (Playwright with axe). It runs on Microsoft-hosted `ubuntu-latest` agents, which have Docker and internet access. A self-hosted agent needs Node 20, the .NET SDK, Docker and the Playwright browsers; change the `pool` in `azure-pipelines.yml`.
+The pipeline has three jobs: `harness-check` (the harness unit tests and `check.mjs pr`, using the target branch's copy of the script), `dotnet-test` and `web-test` (Playwright with axe). It runs on Microsoft-hosted `ubuntu-latest` agents, which have PostgreSQL installed and internet access; the `dotnet-test` job starts that PostgreSQL for the integration tests. A self-hosted agent needs Node 20, the .NET SDK, a PostgreSQL server and the Playwright browsers; change the `pool` and the "Start PostgreSQL" step in `azure-pipelines.yml`.
 
 The pull-request template is `.azuredevops/pull_request_template.md`.
 

@@ -1,21 +1,36 @@
 ---
 name: dotnet-testing
-description: Test patterns for the .NET side of a story - xUnit tests with the AC trait, a Reqnroll feature and step bindings tagged with the story and AC, WebApplicationFactory integration tests, a Testcontainers PostgreSQL fixture, a test sign-in handler, running one test or filtering by trait, and anti-patterns to avoid. Use when turning an acceptance criterion into a failing test, or when a test under tests/ is hard to write, slow or flaky.
+description: Test patterns for the .NET side of a story - xUnit tests with the AC trait, a Reqnroll feature and step bindings tagged with the story and AC, unit tests for logic, WebApplicationFactory integration tests, a PostgreSQL fixture for a local server, a test sign-in handler, running one test or filtering by trait, and anti-patterns to avoid. Use when turning an acceptance criterion into a failing test, or when a test under tests/ is hard to write, slow or flaky.
 ---
 # Tests for a story's acceptance criteria
 
-Versions are in `knowledge/stack.md`. Rules are in `.github/instructions/tests.instructions.md`. Every AC needs at least one test carrying the token `<ID>/AC<n>` (examples use `CSX-123`). Write the test first and see it fail.
+Versions are in `knowledge/stack.md`. Rules are in `.github/instructions/tests.instructions.md`. Every change needs unit tests for its logic and an integration test for each AC; the integration test carries the token `<ID>/AC<n>` (examples use `CSX-123`). Write the test first and see it fail.
 
 ## Which kind of test
 
-| The AC describes | Write |
-|------------------|-------|
-| What an HTTP caller sees (status, body) | xUnit test through `WebApplicationFactory<Program>` |
-| A pure rule (a calculation, a date comparison) | Plain xUnit test on the function |
-| A flow the owner wants readable as given/when/then | Reqnroll scenario, if the test project already references Reqnroll |
-| Anything that reads or writes the database | One of the above, backed by the PostgreSQL fixture below |
+| What you are proving | Write | Where |
+|----------------------|-------|-------|
+| A rule, calculation, validation or mapping on its own | Unit test: plain xUnit, the function called directly, no host and no database | `tests/<App>.UnitTests/` |
+| What an HTTP caller sees for an AC (status, body) | Integration test through `WebApplicationFactory<Program>`, carrying the AC token | `tests/<App>.IntegrationTests/` |
+| Anything that reads or writes the database | Integration test backed by the PostgreSQL fixture below | `tests/<App>.IntegrationTests/` |
+| A flow the owner wants readable as given/when/then | Reqnroll scenario, if the test project already references Reqnroll | `tests/<App>.IntegrationTests/` |
 
-## xUnit
+## Unit test
+
+```csharp
+public sealed class LoanRulesTests
+{
+    [Fact]
+    public void A_loan_made_on_1_March_is_due_21_days_later()
+    {
+        var due = LoanRules.DueOn(new DateOnly(2026, 3, 1));
+
+        Assert.Equal(new DateOnly(2026, 3, 22), due);
+    }
+}
+```
+
+## Integration test
 
 ```csharp
 public sealed class BookLookupTests(WebApplicationFactory<Program> factory)
@@ -88,32 +103,13 @@ public sealed class BookLookupSteps(ApiDriver api)
 
 ## PostgreSQL fixture
 
-For any test whose code path reaches the database. A story that keeps data in memory, or whose "Out of scope" excludes persistence, does not use it. Requires Docker; if it is not running, report that and stop. The schema comes from the migrations, which come from `knowledge/data-model/`: the data model wins, and a table or column a test needs but the model lacks is a question for the plan, not something to add.
+For any integration test whose code path reaches the database. A story that keeps data in memory, or whose "Out of scope" excludes persistence, does not use it. The tests run against the PostgreSQL server on the developer's machine, named by the environment variable `TEST_POSTGRES`. The fixture code and how to set the variable are in `postgres-fixture.md` beside this file.
 
-```csharp
-public sealed class PostgresFixture : IAsyncLifetime
-{
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder().WithImage("postgres:<major>").Build();
-
-    public string ConnectionString => _container.GetConnectionString();
-    public Task InitializeAsync() => _container.StartAsync();
-    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
-}
-
-[CollectionDefinition("postgres")]
-public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
-
-public sealed class ApiFactory(PostgresFixture postgres) : WebApplicationFactory<Program>
-{
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:<name the app reads>", postgres.ConnectionString);
-}
-```
-
-- `<major>` is the PostgreSQL version in `knowledge/stack.md`. If the installed Testcontainers version marks the parameterless builder constructor obsolete, pass the image to the constructor instead.
-- Test classes use `[Collection("postgres")]`, take `PostgresFixture` in the constructor, and create an `ApiFactory` from it. One container serves the whole run.
-- Apply migrations once after the container starts (`await db.Database.MigrateAsync()` from a scope of the factory). Never `EnsureCreated()`.
-- Each test inserts its own rows with fresh keys (`Guid.NewGuid()`, a unique ISBN) and asserts only on those rows, so tests do not depend on order or on a clean database. To assert on stored data, read it back through a new scope (`factory.Services.CreateScope()`).
+- If `TEST_POSTGRES` is not set or the server cannot be reached, report that and stop. Do not swap the database, skip the tests, or install anything.
+- The schema comes from the migrations, which come from `knowledge/data-model/`: the data model wins, and a table or column a test needs but the model lacks is a question for the plan, not something to add.
+- Test classes use `[Collection("postgres")]`, take `PostgresFixture` in the constructor, and create an `ApiFactory` from it. One database serves the whole run and is dropped at the end.
+- Apply migrations once after the database is created (`await db.Database.MigrateAsync()` from a scope of the factory). Never `EnsureCreated()`.
+- Each test inserts its own rows with fresh keys (`Guid.NewGuid()`, a unique ISBN) and asserts only on those rows, so tests do not depend on order. To assert on stored data, read it back through a new scope (`factory.Services.CreateScope()`).
 
 ## Running tests
 

@@ -19,6 +19,7 @@ Versions are in `knowledge/stack.md`. Step-by-step help is in the `web-ui-access
 - Everything works with the keyboard alone, in a logical tab order, with a visible focus indicator that is not hidden behind other content. No positive `tabIndex`.
 - WCAG 2.2 AA basics: text contrast at least 4.5:1 and 3:1 for controls and focus indicators; pointer targets at least 24 by 24 CSS pixels; meaning never carried by colour alone; images have `alt`; each page has one `<h1>`, a `<title>` and `lang`; layout reflows at 320 CSS pixels wide.
 - Render text as React children only. Never set raw HTML from a string. User-facing text is British English.
+- The Playwright tests are the web client's integration tests. The stack has no unit-test runner for the web client: keep logic out of components where the API can hold it, and if component logic needs unit tests, record a question (a runner must be allow-listed first).
 - Each AC that the UI satisfies has a Playwright test with the token in its title, for example `test('CSX-123/AC2 shows an error when the title is missing', ...)`, using role and label locators and an axe check.
 
 ```tsx

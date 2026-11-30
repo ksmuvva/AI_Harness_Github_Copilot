@@ -43,6 +43,7 @@ const RULES = [
   '6. Only packages on the allow-list in harness/config.json and the stack in knowledge/stack.md.',
   '7. Never edit knowledge/, .github/, harness/, eval/, .vscode/ or another protected path on a story branch.',
   '8. Plan before code: no product file changes until memory/plans/<ID>.md exists, has no open question, lists the file and is approved.',
+  '9. Every change is proven by unit tests and integration tests: unit tests for the logic, an integration test for each acceptance criterion; run them locally and see them pass.',
 ];
 const NOTES_LIMIT = 20000; // characters of earlier stories' notes put into a new chat
 
