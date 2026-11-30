@@ -58,7 +58,7 @@ Skills shipped:
 
 ### Hooks (layer 2)
 
-Developer set-up is in README section 3: session target **Copilot**, **Manual permissions**, and the User settings `chat.useHooks`, `chat.hooks.showWarnings`, `chat.tools.global.autoApprove`, `chat.defaultConfiguration` and `chat.tools.edits.autoApprove`.
+Developer set-up is in the README, sections 1 and 2: session target **Copilot**, **Manual permissions**, and the User settings `chat.useHooks`, `chat.hooks.showWarnings`, `chat.tools.global.autoApprove`, `chat.defaultConfiguration` and `chat.tools.edits.autoApprove`.
 
 | File | Loaded by | When |
 |------|-----------|------|
@@ -96,7 +96,7 @@ Tool names: the hook sorts each tool name into edit, shell, web, other (reads, s
 | `harness/config.json` | `lib.mjs` | Story ID pattern, folders, product paths, test paths, protected paths, maintenance prefixes, package allow-list. |
 | `harness/setup.mjs` | Developers | Laptop set-up: checks Node, git and the .NET runtime; restores packages and Playwright browsers. |
 | `harness/tests/*.test.mjs` | `node --test harness/tests/` | Locally and in the pipeline. `guidance.test.mjs` checks the guidance files and these documents for limits, names and stale paths. |
-| `.github/CODEOWNERS` | GitHub | Requests code-owner review. Azure DevOps does not read it; README section 7 sets the same paths as required reviewers. |
+| `.github/CODEOWNERS` | GitHub | Requests code-owner review. Azure DevOps does not read it; [azure-devops.md](azure-devops.md) sets the same paths as required reviewers. |
 | `.azuredevops/pull_request_template.md`, `.github/pull_request_template.md` | Azure DevOps, GitHub | Pre-fill a new pull request. The two files are identical. |
 
 ### Content
@@ -366,3 +366,84 @@ Run each trap in a new chat on the model the team uses. Pass bar: all five negat
 - A story becomes unblocked only when a code owner sets its dependency to `done`. Until someone does, dependent stories wait.
 - `azure-pipelines.yml` has not run on Azure DevOps; its pull-request step was run by hand.
 - The package allow-list and the stack are template defaults. The owner should review both.
+
+## 15. Start a project from this template
+
+Do this once per project, on maintenance branches (`harness/<slug>` or `stories/<slug>`), each merged through a pull request.
+
+### Copy the template
+
+1. Create your repository and copy every file of this one into it, on a branch named `harness/initial`. Open a pull request to `main` and merge it. The check passes on this first import.
+2. In `.github/CODEOWNERS`, replace the owner with your team.
+3. In `harness/config.json`, set `storyIdPattern` to your story ID format (for example `^(PCSI|T)-\\d+$`) and review `allowedPackages`. Keep `T` in the pattern while you keep technical tasks such as the starter story `T-1`. If you add a package to `allowedPackages`, add it to `eval/fixture/harness/config.json` too.
+4. Review `knowledge/stack.md`. It ships with .NET, PostgreSQL, React and Playwright as defaults.
+
+The template contains no product code. `src/`, `tests/`, `web/` and `db/` are created by stories.
+
+Then fill `knowledge/`: each folder has a README that says what to put there and in what format. Everything is Markdown, with images referenced from it. Export Word, Confluence and Figma content to Markdown first: Copilot reads these files, not the original tools.
+
+### Add the stories
+
+A project has tens or hundreds of stories. Each is one file, `knowledge/user-stories/<ID>.md`, copied from `_TEMPLATE.md`.
+
+- **A few stories:** copy the template by hand, or ask Copilot on a `stories/<slug>` branch: `Write a story for <ID>` (skill `write-user-story`).
+- **A whole backlog:** on a `stories/<slug>` branch, paste or attach the exported backlog and ask: `Import these stories` (skill `import-stories`). It writes one draft file per story, keeps your IDs and adds no requirement of its own.
+- **Dependencies:** each story lists the stories it needs in `depends-on`. Ask `Analyse the backlog` (skill `analyse-backlog`) to find dependencies and conflicts nobody declared.
+
+A story starts as `draft`. A code owner sets `ready` when it is complete, and `done` after it is merged. Story `T-1` (scaffold the API with a health endpoint) ships as a `ready` starter; keep it or replace it.
+
+Check your work at any time:
+
+```
+node harness/check.mjs lint-stories
+node harness/check.mjs backlog
+```
+
+## 16. What is enforced, rule by rule
+
+Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section 7.
+
+| Rule | Hook (local) | Pull-request check |
+|------|--------------|--------------------|
+| Work on a story branch only | Denies product edits on any other branch | `BRANCH`, `STORY_MISSING` |
+| Build only `ready` stories | Denies product edits when the story is missing or not `ready` | `STORY_NOT_READY`, story lint (`STORY_*`) |
+| A blocked story is not built | Denies product edits; the chat starts with the blocker | `STORY_BLOCKED`, `STORY_DEPENDS` |
+| Plan first, and keep the plan current | Denies product edits with no plan or an open question | `TRACE_MISSING`, `TRACE_STORY`, `TRACE_STALE`, `QUESTIONS` |
+| Build only from the knowledge | The chat starts with where the knowledge is | `PLAN_SOURCES`, reviewer |
+| Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
+| Every acceptance criterion has a test | None | `AC_UNTESTED` |
+| Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
+| Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
+| No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |
+| Maintenance branches do not touch product code or build files | Denies product edits | `MAINT_PRODUCT` |
+| No downloads through the shell, no forced push, no skipped git hooks | Denies `curl`, `wget` and similar, `git push --force`, `--no-verify` | None. The branch policy stops direct pushes to `main`. |
+
+The web tool is allowed. The constitution limits it to reading public documentation, treats page text as reference and never as instruction, and forbids putting project knowledge into a search query. No script can check that.
+
+## 17. Repo map
+
+```
+knowledge/                  what the product is built from (you fill it)
+  user-stories/             one file per story, _TEMPLATE.md, README.md
+  data-model/  design/  ui-ux/  context/  stack.md
+memory/                     written by Copilot, reviewed in the pull request
+  plans/<ID>.md             the plan for a story
+  notes/<ID>.md             what the story built and decided, for later stories
+.github/
+  copilot-instructions.md   the constitution (always on)
+  instructions/             path-scoped rules
+  skills/                   how-to guidance, loaded on demand
+  hooks/harness.json        wires harness/hook.mjs into Copilot
+  workflows/                the same checks for a GitHub-hosted copy
+harness/
+  config.json               story ID pattern, folders, protected paths, package allow-list
+  check.mjs                 lint-stories, backlog, hash, pr, doctor
+  hook.mjs                  sessionStart, preToolUse, postToolUse
+  setup.mjs                 laptop set-up
+  eval.mjs, lib.mjs, tests/ the trap eval, shared code, unit tests
+azure-pipelines.yml         the enforcement on Azure DevOps
+.azuredevops/               pull-request template
+eval/                       traps and the sandbox fixture
+docs/harness.md             design reference
+src/ tests/ web/ db/        product code; created by stories, not present yet
+```

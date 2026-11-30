@@ -27,7 +27,7 @@ Copilot is the only agent. There is nothing to select before a chat, and no MCP 
 | 2 | Have Node 20 or later, git, and the .NET SDK and runtime named in `knowledge/stack.md`. Restart VS Code after installing Node. |
 | 3 | In a terminal at the repository root run `node harness/setup.mjs`. It checks the tools and restores packages and Playwright browsers. |
 | 4 | Open the repository root as a single folder and trust it (**Workspaces: Manage Workspace Trust**). |
-| 5 | In **User** settings set `"chat.useHooks": true`, `"chat.hooks.showWarnings": true`, `"chat.tools.global.autoApprove": false`, `"chat.defaultConfiguration": { "mode": "interactive", "approvals": "manual" }` and the `chat.tools.edits.autoApprove` block from README step 3.3. |
+| 5 | In **User** settings set `"chat.useHooks": true`, `"chat.hooks.showWarnings": true`, `"chat.tools.global.autoApprove": false`, `"chat.defaultConfiguration": { "mode": "interactive", "approvals": "manual" }` and the `chat.tools.edits.autoApprove` block from README section 2.1. |
 | 6 | For every new chat: set the **Session Target** control to **Copilot** (not Local). Keep the permissions picker on **Manual permissions**. Never **Allow all**. Do not select **Autopilot**. |
 | 7 | Remove or disable MCP servers. Keep other AI assistants' files (`AGENTS.md`, `GEMINI.md` and similar) out of the repository. |
 | 8 | Run **Chat: Open Customizations** and check the Instructions, Skills and Hooks tabs. Then delete `.harness/hook.log`, send one prompt, and run `node harness/check.mjs doctor`. Repeat after every VS Code update. |

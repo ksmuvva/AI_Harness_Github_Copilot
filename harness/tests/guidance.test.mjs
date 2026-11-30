@@ -131,25 +131,45 @@ test('the GitHub workflows run the web tests too', () => {
 
 // --- Task 9: the documents people read ---
 
-const DOCS = ['README.md', 'docs/harness.md', 'docs/confluence-page.md', 'memory/README.md', 'eval/README.md', ...walk('knowledge').filter((f) => f.endsWith('README.md') || f.endsWith('stack.md'))];
+const DOCS = ['README.md', 'docs/harness.md', 'docs/troubleshooting.md', 'docs/azure-devops.md', 'docs/confluence-page.md', 'memory/README.md', 'eval/README.md', ...walk('knowledge').filter((f) => f.endsWith('README.md') || f.endsWith('stack.md'))];
 
 test('no document a person reads names the old folders or the removed agents', () => {
   assertNoStale(DOCS);
 });
 
-test('the README leads from knowledge to set-up to a story, and names the commands', () => {
+test('the README is short and leads with set-up, the settings to change, the check and daily use', () => {
   const text = read('README.md');
+  assert.ok(lineCount('README.md') <= 140, `README.md has ${lineCount('README.md')} lines; long material belongs under docs/`);
   let at = -1;
-  for (const heading of ['Add your knowledge', 'Set up VS Code', 'Build a story', 'See the backlog', 'Add your own rules and skills', 'Azure DevOps']) {
-    const i = text.search(new RegExp(`^## .*${heading}`, 'm'));
+  for (const heading of ['Set up your laptop', 'Settings to change', 'VS Code: User settings', 'VS Code: every new chat', 'GitHub: Copilot policies', 'GitHub: the repository', 'Check it works', 'Use it']) {
+    const i = text.search(new RegExp(`^##+ .*${heading}`, 'm'));
     assert.ok(i > at, `heading "${heading}" is missing or out of order`);
     at = i;
   }
   for (const needed of [
-    'node harness/setup.mjs', 'node harness/check.mjs backlog', 'node harness/check.mjs doctor', 'node harness/check.mjs pr', 'chat.useHooks',
-    'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'azure-pipelines.yml',
-    '.github/instructions/', '.github/skills/', 'MCP',
+    'node harness/setup.mjs', 'node harness/check.mjs doctor', 'node harness/check.mjs backlog', 'node harness/check.mjs pr',
+    '"chat.useHooks": true', '"chat.hooks.showWarnings": true', '"chat.tools.global.autoApprove": false', 'chat.tools.edits.autoApprove',
+    'Session Target', 'Manual permissions', 'Editor preview features', 'Copilot Agent Mode in IDE Chat',
+    'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
+    'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
+});
+
+test('every relative link in the README and the docs pages points at a file that exists', () => {
+  for (const file of ['README.md', 'docs/harness.md', 'docs/troubleshooting.md', 'docs/azure-devops.md']) {
+    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+    for (const m of read(file).matchAll(/\]\((?!https?:|#)([^)#\s]+)(#[^)]*)?\)/g))
+      assert.ok(existsSync(join(ROOT, dir, m[1])), `${file} links to ${m[1]}, which does not exist`);
+  }
+});
+
+test('what left the README is in the docs pages', () => {
+  const reference = read('docs/harness.md');
+  for (const heading of ['Start a project from this template', 'What is enforced, rule by rule', 'Repo map']) assert.match(reference, new RegExp(`^## .*${heading}`, 'm'));
+  const trouble = read('docs/troubleshooting.md');
+  for (const needed of ["Won't run", 'DOCTOR_HOOKS', 'DOCTOR_DOTNET', 'DOCTOR_SECOND_SOURCE', 'NOT RECOGNISED', 'NO PATH READ', 'agentDebugLog']) assert.ok(trouble.includes(needed), `docs/troubleshooting.md: ${needed}`);
+  const azure = read('docs/azure-devops.md');
+  for (const needed of ['azure-pipelines.yml', 'Build Validation', 'Automatically included reviewers', '.azuredevops/pull_request_template.md']) assert.ok(azure.includes(needed), `docs/azure-devops.md: ${needed}`);
 });
 
 test('the reference explains every code the check can print', () => {
@@ -160,9 +180,8 @@ test('the reference explains every code the check can print', () => {
   for (const code of codes) assert.ok(reference.includes('`' + code + '`'), `docs/harness.md does not explain ${code}`);
 });
 
-test('the reference and the README name every skill', () => {
-  for (const file of ['README.md', 'docs/harness.md'])
-    for (const skill of SKILLS) assert.ok(read(file).includes('`' + skill + '`'), `${file}: ${skill}`);
+test('the reference names every skill', () => {
+  for (const skill of SKILLS) assert.ok(read('docs/harness.md').includes('`' + skill + '`'), `docs/harness.md: ${skill}`);
 });
 
 // --- Review fix C1: a team changes harness/config.json; the unit tests must still pass ---
@@ -185,8 +204,8 @@ test('the shipped config has every key the scripts read, whatever values a team 
   assert.ok(Array.isArray(config.allowedPackages.nuget) && Array.isArray(config.allowedPackages.npm));
 });
 
-test('the README example for storyIdPattern keeps the starter story T-1 valid', () => {
-  const example = read('README.md').match(/storyIdPattern` to your story ID format \(for example `([^`]+)`\)/)?.[1];
-  assert.ok(example, 'README step 2.1 must give an example pattern');
+test('the example for storyIdPattern in the reference keeps the starter story T-1 valid', () => {
+  const example = read('docs/harness.md').match(/storyIdPattern\` to your story ID format \(for example \`([^\`]+)\`\)/)?.[1];
+  assert.ok(example, 'docs/harness.md must give an example pattern');
   assert.ok(new RegExp(JSON.parse(`"${example}"`)).test('T-1'), `${example} rejects T-1`);
 });
