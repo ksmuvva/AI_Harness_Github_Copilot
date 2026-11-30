@@ -809,3 +809,28 @@ test('pr: a base config from before this check still gets the default folders', 
   const r = pr(work({ 'tests/Api.UnitTests/IsbnTests.cs': null }, { 'harness/config.json': JSON.stringify(old) }));
   assert.deepEqual(r.codes, ['TESTS_MISSING'], r.out);
 });
+
+// --- STACK: a project file must target the framework knowledge/stack.md names (found in a live Copilot run) ---
+
+const STACK_MD = { 'knowledge/stack.md': 'Target framework for every .NET project: `net10.0`.\n' };
+const csprojFor = (tf, tag = 'TargetFramework') => `<Project Sdk="Microsoft.NET.Sdk.Web">\n  <PropertyGroup>\n    <${tag}>${tf}</${tag}>\n  </PropertyGroup>\n</Project>\n`;
+const withCsproj = (text, baseFiles = STACK_MD) =>
+  pr(work({ 'src/Api/Api.csproj': text, 'memory/plans/CSX-1.md': trace({ planned: ['src/Api/Api.csproj'] }) }, baseFiles));
+
+test('pr: STACK when a project file targets another framework than knowledge/stack.md names', () => {
+  const r = withCsproj(csprojFor('net11.0'));
+  assert.deepEqual(r.codes, ['STACK'], r.out);
+  assert.match(r.out, /^FAIL STACK src\/Api\/Api\.csproj targets net11\.0 but knowledge\/stack\.md says net10\.0/m);
+});
+
+test('pr: STACK reads Directory.Build.props and every entry of TargetFrameworks', () => {
+  const r = pr(work({ 'Directory.Build.props': csprojFor('net10.0;net11.0', 'TargetFrameworks'), 'memory/plans/CSX-1.md': trace({ planned: ['Directory.Build.props'] }) }, STACK_MD));
+  assert.deepEqual(r.codes, ['STACK'], r.out);
+  assert.match(r.out, /Directory\.Build\.props targets net11\.0/);
+});
+
+test('pr: no STACK for the framework the stack names, a platform suffix of it, or a repository with no stack file', () => {
+  assert.deepEqual(withCsproj(csprojFor('net10.0')).codes, []);
+  assert.deepEqual(withCsproj(csprojFor('net10.0-windows')).codes, []);
+  assert.deepEqual(withCsproj(csprojFor('net11.0'), {}).codes, []);
+});

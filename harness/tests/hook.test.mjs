@@ -488,3 +488,11 @@ test('an edit call with no path the hook can read is allowed, and the log says s
   assert.deepEqual(pre('edit', { path: 'src/Api/Program.cs' }), {});
   assert.equal(lastLog().reason, '');
 });
+
+// Found in a live run on Windows: Copilot piped commands to tail, head and grep, which PowerShell does not have.
+test('sessionStart says the terminal is PowerShell on Windows, and nothing about it elsewhere', () => {
+  checkout('story/CSX-1-add-book');
+  const text = hook('sessionStart', '{}').additionalContext;
+  assert.equal(/PowerShell/.test(text), process.platform === 'win32');
+  if (process.platform === 'win32') assert.match(text, /tail, head and grep/);
+});

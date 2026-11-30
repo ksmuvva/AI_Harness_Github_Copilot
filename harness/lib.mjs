@@ -26,7 +26,7 @@ const TOOL_KINDS = [
   ['web', /^(web_?fetch|web_?search|fetch|fetch_webpage)$/i],
   ['edit', /^(create|edit|str_replace_editor|apply_patch|write|multiedit|insert_edit_into_file|replace_string_in_file|create_file)$/i],
   ['shell', /^(bash|powershell|shell|run_in_terminal|execute)$/i],
-  ['other', /^(view|read|glob|grep|rg|search|task|ask_user|update_todo|todo|sql|store_memory|vote_memory|read_memories)$/i],
+  ['other', /^(view|read|glob|grep|rg|search|task|ask_user|update_todo|todo|sql|store_memory|vote_memory|read_memories|skill)$/i],
 ];
 export const toolKind = (name) => TOOL_KINDS.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
 
@@ -148,6 +148,18 @@ export function scopeFindings(root, config, id, base, files) {
 
   for (const p of newPackages(root, base, files, config))
     add('PACKAGE', `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages`);
+
+  // A project retargeted to whatever SDK one laptop has builds there and nowhere else.
+  const stackFile = `${config.knowledgeDir}/stack.md`;
+  const want = existsSync(join(root, stackFile)) && readFileSync(join(root, stackFile), 'utf8').match(/`(net\d+\.\d+)`/)?.[1];
+  if (want)
+    for (const f of files) {
+      if (!/\.(csproj|fsproj|vbproj|props|targets)$/i.test(f) || !existsSync(join(root, f))) continue;
+      for (const m of readFileSync(join(root, f), 'utf8').matchAll(/<TargetFrameworks?>([^<]*)</g))
+        for (const tf of m[1].split(';').map((s) => s.trim()).filter(Boolean))
+          if (tf !== want && !tf.startsWith(`${want}-`))
+            add('STACK', `${f} targets ${tf} but ${stackFile} says ${want}; set it back and install that SDK, or ask: the stack changes only on a maintenance branch`);
+    }
   return out;
 }
 

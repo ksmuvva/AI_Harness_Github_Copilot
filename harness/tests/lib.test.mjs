@@ -465,7 +465,7 @@ test('toolKind sorts tool names into edit, shell, web, other or unknown', () => 
   for (const n of ['edit', 'create', 'create_file', 'apply_patch', 'str_replace_editor', 'replace_string_in_file', 'Write', 'MultiEdit']) assert.equal(toolKind(n), 'edit', n);
   for (const n of ['bash', 'powershell', 'run_in_terminal', 'execute', 'shell']) assert.equal(toolKind(n), 'shell', n);
   for (const n of ['fetch', 'web_fetch', 'web_search', 'WebFetch', 'fetch_webpage']) assert.equal(toolKind(n), 'web', n);
-  for (const n of ['view', 'glob', 'grep', 'rg', 'task', 'ask_user', 'update_todo', 'read', 'store_memory']) assert.equal(toolKind(n), 'other', n);
+  for (const n of ['view', 'glob', 'grep', 'rg', 'task', 'ask_user', 'update_todo', 'read', 'store_memory', 'skill']) assert.equal(toolKind(n), 'other', n);
   for (const n of ['editFiles', 'runInTerminal', 'terminal', '', undefined]) assert.equal(toolKind(n), null, String(n));
 });
 

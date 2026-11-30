@@ -120,6 +120,8 @@ function sessionContext(config) {
     `Knowledge: ${config.knowledgeDir}/ (user-stories, data-model, design, ui-ux, context, stack.md). Build only from it.`,
     'Rules:', ...RULES,
     'Run `node harness/check.mjs pr` before saying the work is done.',
+    // Seen live: each failed `| tail` cost the developer another approval.
+    ...(process.platform === 'win32' ? ['The terminal is PowerShell: tail, head and grep do not exist there. Run each command plain, without a pipe.'] : []),
     ...notes,
   );
   return lines.join('\n');

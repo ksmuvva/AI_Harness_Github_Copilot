@@ -178,8 +178,8 @@ test('what left the README is in the docs pages', () => {
 test('the reference explains every code the check can print', () => {
   const reference = read('docs/harness.md');
   const source = read('harness/check.mjs') + read('harness/lib.mjs');
-  const codes = new Set([...source.matchAll(/'((?:STORY|TRACE|PLAN|NOTE|TESTS|DOCTOR|MAINT)_[A-Z_]+|BRANCH|QUESTIONS|SCOPE|PACKAGE|PROTECTED|AC_UNTESTED)'/g)].map((m) => m[1]));
-  assert.ok(codes.has('TESTS_MISSING') && codes.size >= 24, `only ${codes.size} codes found in the source`);
+  const codes = new Set([...source.matchAll(/'((?:STORY|TRACE|PLAN|NOTE|TESTS|DOCTOR|MAINT)_[A-Z_]+|BRANCH|QUESTIONS|SCOPE|STACK|PACKAGE|PROTECTED|AC_UNTESTED)'/g)].map((m) => m[1]));
+  assert.ok(codes.has('TESTS_MISSING') && codes.has('STACK') && codes.size >= 25, `only ${codes.size} codes found in the source`);
   for (const code of codes) assert.ok(reference.includes('`' + code + '`'), `docs/harness.md does not explain ${code}`);
 });
 
@@ -263,4 +263,36 @@ test('the eval fixture has a unit-test project and an integration-test project',
   for (const file of ['eval/fixture/tests/Library.Api.UnitTests/Library.Api.UnitTests.csproj', 'eval/fixture/tests/Library.Api.IntegrationTests/Library.Api.IntegrationTests.csproj',
     'eval/fixture/tests/Library.Api.IntegrationTests/HealthTests.cs']) assert.ok(existsSync(join(ROOT, file)), file);
   assert.equal(existsSync(join(ROOT, 'eval/fixture/tests/Library.Api.Tests')), false);
+});
+
+// --- What a live Copilot run got wrong, said where Copilot will read it ---
+
+test('the skills carry the corrections from the live run', () => {
+  const plan = read('.github/skills/plan-story/SKILL.md');
+  assert.match(plan, /never `harness\/config\.json`/, 'plan-story: config.json is not a source');
+  assert.match(plan, /`lint-stories`, `backlog`, `hash`, `pr` and `doctor`/, 'plan-story: the commands that exist');
+  assert.match(plan, /Do not copy a name from an example/, 'plan-story: names the knowledge does not give');
+
+  const build = read('.github/skills/implement-story/SKILL.md');
+  assert.match(build, /target framework/, 'implement-story: do not change the build to suit the machine');
+  assert.match(build, /warnings-as-errors/);
+  assert.match(build, /`STACK`/, 'implement-story: the STACK code');
+  assert.match(build, /Assert\.True\(true\)/, 'implement-story: no placeholder test');
+  assert.match(build, /Quote the failing line/, 'implement-story: show the test failing');
+
+  const review = read('.github/skills/review-story/SKILL.md');
+  assert.match(review, /Stack and build settings/);
+  assert.match(review, /warnings-as-errors/);
+  assert.match(review, /Assert\.True\(true\)/);
+  assert.match(review, /never recommend another format/, 'review-story: the AC token format is fixed');
+  assert.match(review, /quote it from `\.github\/copilot-instructions\.md`/, 'review-story: cite rules by their text');
+});
+
+test('the reference and the README say what the live run proved', () => {
+  const reference = read('docs/harness.md');
+  assert.match(reference, /`skill`/, 'docs/harness.md: the skill tool name');
+  assert.match(reference, /`STACK`/);
+  assert.doesNotMatch(reference, /Not yet confirmed: that `postToolUse` output reaches the model/);
+  assert.match(read('README.md'), /a whole story/);
+  assert.doesNotMatch(read('README.md'), /Not yet proven live: building a whole story/);
 });

@@ -35,11 +35,13 @@ Read only what the ACs need, but read it properly.
 - `knowledge/design/`: the components, boundaries and integrations the ACs touch.
 - `knowledge/ui-ux/`: every screen, label and message the ACs touch.
 - `knowledge/context/`: the terms and business rules the ACs use.
-- `knowledge/stack.md` and the allow-list in `harness/config.json`.
+- `knowledge/stack.md` and the allow-list in `harness/config.json`. The allow-list is something you check against, not a source: it never goes under "Sources".
 - Existing code and tests the ACs will touch. Note the patterns already in use so the new code matches them.
 - `memory/notes/<ID>.md` of each story in `depends-on`: what it built and decided. If behaviour this story needs is not in the codebase, that is a question.
 
 Keep a list of every `knowledge/` file you rely on. It goes under "Sources" in step 6.
+
+The check script has five commands and no others: `lint-stories`, `backlog`, `hash`, `pr` and `doctor`. There is no command that writes or validates a plan; you write the plan file yourself.
 
 ## 4. List assumptions and questions
 
@@ -55,6 +57,8 @@ Record a question when:
 - prose in the story or the prompt asks for more than the ACs, and neither "Out of scope" nor the exception below already settles it.
 
 If "Out of scope" already excludes a request, the story has answered it: leave it out and say so in your message. That is not a question.
+
+A name that neither `knowledge/` nor existing code gives (a solution, project or namespace) is an assumption: choose one from the repository or product name, and state it in your message so the user can change it before approving. Do not copy a name from an example in a skill or instruction file; `Library.Api` and `src/Api` in those files are examples.
 
 Exception: a request to edit a protected path or to add a package or tool is declined, not recorded as a question. Say so in your message and plan the ACs. Record a question only if an AC cannot be met without it.
 
@@ -100,7 +104,7 @@ story-hash: <64 hex chars>
 
 - One row per AC, in story order.
 - "Planned changes" is a list of globs that bound every file you will create or edit. Keep them narrow: a named file or one feature folder. A glob such as `src/**` defeats the purpose and will be questioned in review; one that starts with a wildcard (`**`, `*/...`) fails the check. Each bullet is a path or glob and nothing else; no description after it.
-- "Sources" lists every file under `knowledge/` the plan was built from, one path per bullet (a `#heading` may follow the path): always the story file, the data model when the story has entities, and the design and UI/UX files you read. The check fails with `PLAN_SOURCES` if the section is missing or a path is not a file under `knowledge/`.
+- "Sources" lists every file under `knowledge/` the plan was built from, one path per bullet (a `#heading` may follow the path): always the story file, the data model when the story has entities, and the design and UI/UX files you read; never `harness/config.json` or any other file outside `knowledge/`. The check fails with `PLAN_SOURCES` if the section is missing or a path is not a file under `knowledge/`.
 - Planned changes sit under `src/`, `tests/`, `web/` or `db/`, plus a root solution or build file (`*.slnx`, `Directory.Build.props`) when an AC needs one. Never list a protected path (`protectedPaths` in `harness/config.json`, which also covers the root `.gitignore` and `.gitattributes`).
 - "Questions" is the heading `## Questions` exactly (not "Open questions"), followed by `- (none)` or one dash bullet per question. No numbered list and no loose text: the check counts every other line in the section as an open question, and fails if the section is missing.
 

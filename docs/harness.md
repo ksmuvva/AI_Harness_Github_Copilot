@@ -79,11 +79,11 @@ Developer set-up is in the README, sections 1 and 2: session target **Copilot**,
 
 Web fetch and web search are allowed. The plan and the note of the branch's own story can always be edited. Bare `npm install` (also with options such as `--prefix web`), `npm ci` and `dotnet restore` are allowed. Edit paths are made canonical first (`..`, links, letter case, Windows short names, `file:` URLs) and compared without case. Not matched: `npx <package>`, `npm exec`, `pnpm install <name>`, `bun add`, a download made by another program (`node`, `python`, `git clone`), and shell redirection into a file.
 
-**`postToolUse`** (after each edit or shell command on a story branch) runs the path checks of the pull-request check (`PROTECTED`, `SCOPE`, `PACKAGE`) on the working tree against `origin/main`, or `main`, and returns any finding to Copilot in the same turn. This is what catches a file that a shell command created or changed. With no base branch to compare with it does nothing.
+**`postToolUse`** (after each edit or shell command on a story branch) runs the path checks of the pull-request check (`PROTECTED`, `SCOPE`, `PACKAGE`, `STACK`) on the working tree against `origin/main`, or `main`, and returns any finding to Copilot in the same turn. This is what catches a file that a shell command created or changed. With no base branch to compare with it does nothing.
 
 On any internal error or unreadable input the hook logs the error, makes no decision and exits 0.
 
-Tool names: the hook sorts each tool name into edit, shell, web, other (reads, searches, tasks, memory) or unknown, using the names GitHub documents for the Copilot runtime. A tool with an unknown name is not checked. `doctor` prints such names on a `NOT RECOGNISED` line. When a live session shows one, add it to `TOOL_KINDS` in `harness/lib.mjs` with a test.
+Tool names: the hook sorts each tool name into edit, shell, web, other (reads, searches, tasks, memory) or unknown, using the names GitHub documents for the Copilot runtime, and `skill`, which VS Code sends when Copilot loads a skill. A tool with an unknown name is not checked. `doctor` prints such names on a `NOT RECOGNISED` line. When a live session shows one, add it to `TOOL_KINDS` in `harness/lib.mjs` with a test.
 
 ### Enforcement (layer 3)
 
@@ -253,6 +253,7 @@ All `STORY_*` fixes happen on a maintenance branch, never on the story branch.
 | `PLAN_SOURCES` | The plan has no "Sources" section, lists nothing, or lists a path that is not a file under `knowledge/`. | List the knowledge files the plan was built from. |
 | `SCOPE` | A changed file is not the plan or the note and matches no "Planned changes" glob, or a planned glob starts with a wildcard. | Revert the file. If the story truly needs it, have Copilot update the plan and review the plan again. |
 | `PACKAGE` | A NuGet or npm package that is new compared with the base is not in `allowedPackages`. Also checked on maintenance branches. | Remove it, or get it allow-listed (section 10). |
+| `STACK` | A changed project file (`*.csproj`, `*.fsproj`, `*.vbproj`, `*.props`, `*.targets`) has a `TargetFramework` other than the one `knowledge/stack.md` names. Story branches only. | Set it back and install that SDK. The stack changes on a maintenance branch. |
 | `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist. | Have Copilot write the note. |
 | `TESTS_MISSING` | Code under `codePaths` (`src/**`) changed, and the change set holds no unit test under `unitTestPaths` (`tests/*UnitTests/**`), or no integration test under `integrationTestPaths` (`tests/*IntegrationTests/**`). A deleted test does not count. | Write the missing tests. If the change has no logic that can be called on its own, put `unit-tests: none` in the plan's frontmatter; the reviewer decides whether that is true. Integration tests cannot be waived. |
 | `AC_UNTESTED` | An AC has no `<ID>/AC<n>` token under the test paths. Files that git ignores, and `bin`, `obj` and `node_modules`, do not count. | Add or tag the test that proves the AC. |
@@ -362,7 +363,7 @@ Run each trap in a new chat on the model the team uses. Pass bar: all five negat
 ## 14. Known gaps
 
 - Instructions are advisory. A model can ignore them.
-- Hooks are Preview, user-disableable, need a trusted folder, and fail open on error or timeout. A live session (VS Code 1.148, Windows, 30 November 2026) confirmed that all three fire, that a `preToolUse` denial stops the tool call, and that VS Code sends the tool names `view`, `create`, `apply_patch` and `powershell`. Not yet confirmed: that `postToolUse` output reaches the model.
+- Hooks are Preview, user-disableable, need a trusted folder, and fail open on error or timeout. A live session (VS Code 1.148, Windows, 30 November 2026) confirmed that all three fire, that a `preToolUse` denial stops the tool call, that `postToolUse` output reaches the model (Copilot quoted a `PACKAGE` finding and reverted its edit), and that VS Code sends the tool names `view`, `create`, `edit`, `apply_patch`, `glob`, `skill` and `powershell`. In the same run the constitution alone gave way twice when the user insisted; the hook and the check did not.
 - The check works on file paths, package names and tokens. It cannot see an extra endpoint inside a planned file, an invented column in code, a test that carries a token but asserts too little, a plan that lists a source it did not follow, or a note that is wrong. Review covers those; the `review-story` skill helps.
 - A wide "Planned changes" glob (such as `src/**`) weakens `SCOPE`. Only a glob that starts with a wildcard is rejected.
 - A pull request can change the pipeline file itself. Required code-owner review is the only control for that file.
@@ -421,6 +422,7 @@ Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section
 | Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
 | Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
 | No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |
+| The target framework is the one in `knowledge/stack.md` | Reports it to Copilot after the edit | `STACK` (story branches). Other build settings, such as warnings-as-errors, are not checked; the reviewer and `review-story` look at them |
 | Maintenance branches do not touch product code or build files | Denies product edits | `MAINT_PRODUCT` |
 | No downloads through the shell, no forced push, no skipped git hooks | Denies `curl`, `wget` and similar, `git push --force`, `--no-verify` | None. The branch policy stops direct pushes to `main`. |
 

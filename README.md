@@ -137,4 +137,4 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 - [docs/azure-devops.md](docs/azure-devops.md): the pipeline and branch policy for a repository on Azure DevOps.
 - [knowledge/README.md](knowledge/README.md) and [memory/README.md](memory/README.md): what goes in those folders. Attribution for the working rules: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Proven in a live Copilot chat (VS Code 1.148, Windows, 30 November 2026): sections 1 to 3 above, all three hooks, and the denial of a product edit off a story branch, an edit to a protected file and a shell download. Not yet proven live: building a whole story, and macOS. For those, rely on the pull-request check.
+Proven in live Copilot chats (VS Code 1.148, Windows, Claude Haiku 4.5, 30 November 2026): sections 1 to 3 above, all three hooks, every denial, a blocked story, and a whole story planned, built, reviewed and changed with the eight story skills. Not yet proven live: the six technology skills on a real build, macOS, and other models. For those, rely on the pull-request check.
