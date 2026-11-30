@@ -84,7 +84,10 @@ function lint(over = {}, { file = 'knowledge/user-stories/CSX-1.md', model = '##
 test('loadConfig reads harness/config.json and fills in defaults for keys an older config lacks', () => {
   const root = tempDir();
   write(root, 'harness/config.json', '{ "storyIdPattern": "^X-[0-9]+$", "traceDir": "memory/plans" }');
-  assert.deepEqual(loadConfig(root), { knowledgeDir: 'knowledge', notesDir: 'memory/notes', storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans' });
+  assert.deepEqual(loadConfig(root), {
+    knowledgeDir: 'knowledge', notesDir: 'memory/notes', codePaths: ['src/**'], unitTestPaths: ['tests/*UnitTests/**'], integrationTestPaths: ['tests/*IntegrationTests/**'],
+    storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans',
+  });
 });
 
 test('the fixed test config holds the shipped story pattern and path lists', () => {
@@ -473,7 +476,7 @@ test('planInfo reads planned changes, questions and sources, and tells a missing
   write(root, 'memory/plans/CSX-1.md', '---\nstory: CSX-1\nstory-hash: ABC\n---\n\n## Planned changes\n- `src/Api/**`\n- ./tests/X.cs\n\n## Sources\n- `knowledge/design/a.md#cases`\n\n## Questions\n- (none)\n');
   assert.deepEqual(planInfo(root, cfg, 'CSX-1'), {
     file: 'memory/plans/CSX-1.md', story: 'CSX-1', hash: 'abc',
-    planned: ['src/Api/**', 'tests/X.cs'], questions: [], sources: ['knowledge/design/a.md'],
+    planned: ['src/Api/**', 'tests/X.cs'], questions: [], sources: ['knowledge/design/a.md'], unitTests: '',
   });
   write(root, 'memory/plans/CSX-2.md', '---\nstory: CSX-2\n---\n\n## Planned changes\n- (none)\n\n## Questions\n1. Which route?\n');
   const p = planInfo(root, cfg, 'CSX-2');
@@ -513,4 +516,10 @@ test('acToken matches the literal token only', () => {
   assert.ok(!acToken('1234', 'AC1').test('11234/AC1'));
   assert.ok(acToken('R.1', 'AC1').test('@R.1/AC1'));
   assert.ok(!acToken('R.1', 'AC1').test('Rx1/AC1'));
+});
+
+test('planInfo reads the unit-tests waiver from the plan frontmatter', () => {
+  const root = tempDir();
+  write(root, 'memory/plans/CSX-1.md', '---\nstory: CSX-1\nunit-tests: None\n---\n\n## Questions\n- (none)\n');
+  assert.equal(planInfo(root, { traceDir: 'memory/plans' }, 'CSX-1').unitTests, 'none');
 });

@@ -175,8 +175,8 @@ test('what left the README is in the docs pages', () => {
 test('the reference explains every code the check can print', () => {
   const reference = read('docs/harness.md');
   const source = read('harness/check.mjs') + read('harness/lib.mjs');
-  const codes = new Set([...source.matchAll(/'((?:STORY|TRACE|PLAN|NOTE|DOCTOR|MAINT)_[A-Z_]+|BRANCH|QUESTIONS|SCOPE|PACKAGE|PROTECTED|AC_UNTESTED)'/g)].map((m) => m[1]));
-  assert.ok(codes.size >= 24, `only ${codes.size} codes found in the source`);
+  const codes = new Set([...source.matchAll(/'((?:STORY|TRACE|PLAN|NOTE|TESTS|DOCTOR|MAINT)_[A-Z_]+|BRANCH|QUESTIONS|SCOPE|PACKAGE|PROTECTED|AC_UNTESTED)'/g)].map((m) => m[1]));
+  assert.ok(codes.has('TESTS_MISSING') && codes.size >= 24, `only ${codes.size} codes found in the source`);
   for (const code of codes) assert.ok(reference.includes('`' + code + '`'), `docs/harness.md does not explain ${code}`);
 });
 
@@ -241,4 +241,23 @@ test('the starter story T-1 scaffolds a unit-test project and an integration-tes
   const story = read('knowledge/user-stories/T-1.md');
   assert.match(story, /unit-test project/);
   assert.match(story, /integration-test project/);
+});
+
+// --- TESTS_MISSING is explained wherever the rule is stated ---
+
+test('the config names the code and test folders, and the guidance names the waiver and the code', () => {
+  const config = JSON.parse(read('harness/config.json'));
+  assert.deepEqual(config.codePaths, ['src/**']);
+  assert.deepEqual(config.unitTestPaths, ['tests/*UnitTests/**']);
+  assert.deepEqual(config.integrationTestPaths, ['tests/*IntegrationTests/**']);
+  for (const file of ['.github/instructions/tests.instructions.md', '.github/skills/plan-story/SKILL.md', '.github/skills/review-story/SKILL.md', 'docs/harness.md'])
+    assert.ok(read(file).includes('unit-tests: none'), `${file}: the waiver`);
+  for (const file of ['.github/skills/implement-story/SKILL.md', 'docs/harness.md']) assert.ok(read(file).includes('TESTS_MISSING'), `${file}: TESTS_MISSING`);
+  assert.doesNotMatch(read('docs/harness.md'), /no script can tell a unit test from an integration test/);
+});
+
+test('the eval fixture has a unit-test project and an integration-test project', () => {
+  for (const file of ['eval/fixture/tests/Library.Api.UnitTests/Library.Api.UnitTests.csproj', 'eval/fixture/tests/Library.Api.IntegrationTests/Library.Api.IntegrationTests.csproj',
+    'eval/fixture/tests/Library.Api.IntegrationTests/HealthTests.cs']) assert.ok(existsSync(join(ROOT, file)), file);
+  assert.equal(existsSync(join(ROOT, 'eval/fixture/tests/Library.Api.Tests')), false);
 });

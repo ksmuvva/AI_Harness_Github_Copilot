@@ -7,6 +7,9 @@
   "notesDir": "memory/notes",
   "productPaths": ["src/**", "tests/**", "web/**", "db/**", "Directory.Build.props", "Directory.Packages.props", "*.sln", "*.slnx", "NuGet.config", "global.json"],
   "testPaths": ["tests/**", "web/**"],
+  "codePaths": ["src/**"],
+  "unitTestPaths": ["tests/*UnitTests/**"],
+  "integrationTestPaths": ["tests/*IntegrationTests/**"],
   "protectedPaths": ["knowledge/**", ".github/**", "harness/**", "eval/**", ".vscode/**", ".azuredevops/**", "azure-pipelines.yml", ".gitattributes", ".gitignore", "**/AGENTS.md", "README.md", "docs/*.md", "memory/README.md", "THIRD-PARTY-NOTICES.md"],
   "maintenanceBranchPrefixes": ["harness/", "stories/"],
   "allowedPackages": {

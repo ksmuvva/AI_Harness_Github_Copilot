@@ -83,11 +83,12 @@ story-hash: ${hash}
 ## Plan
 | AC | Test | Files |
 |----|------|-------|
-| AC1 | tests/Api.Tests/BookTests.cs: Creating_a_book_returns_201 | src/Api/Books/BookEndpoints.cs |
+| AC1 | tests/Api.IntegrationTests/BookTests.cs: Creating_a_book_returns_201 | src/Api/Books/BookEndpoints.cs |
 
 ## Planned changes
 - src/Api/Books/**
-- \`tests/Api.Tests/BookTests.cs\`
+- \`tests/Api.IntegrationTests/BookTests.cs\`
+- tests/Api.UnitTests/**
 ${planned.map((p) => `- ${p}\n`).join('')}
 ${sources === null ? '' : `## Sources\n${sources.map((s) => `- ${s}\n`).join('')}\n`}## Questions
 ${questions}
@@ -95,6 +96,10 @@ ${questions}
 }
 
 const TESTS = '[Trait("AC", "CSX-1/AC1")]\npublic void Creating_a_book_returns_201() {}\n[Trait("AC", "CSX-1/AC2")]\npublic void Missing_title_returns_400() {}\n';
+
+const UNIT = 'public void An_isbn_with_hyphens_is_normalised() {}\n';
+// For a change set with no product code at all: every default product and test file left out.
+const NO_CODE = { 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.IntegrationTests/BookTests.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': null };
 
 let template;
 before(() => {
@@ -123,7 +128,8 @@ function work(files = {}, baseFiles = {}) {
   const all = {
     'memory/notes/CSX-1.md': '## Built\nThe add-book endpoint.\n',
     'src/Api/Books/BookEndpoints.cs': '// endpoints\n',
-    'tests/Api.Tests/BookTests.cs': TESTS,
+    'tests/Api.IntegrationTests/BookTests.cs': TESTS,
+    'tests/Api.UnitTests/IsbnTests.cs': UNIT,
     'memory/plans/CSX-1.md': trace(),
     ...files,
   };
@@ -196,8 +202,7 @@ test('pr: BRANCH', () => {
 
 test('pr: a maintenance branch may change stories and harness files', () => {
   const dir = work({
-    'src/Api/Books/BookEndpoints.cs': null,
-    'tests/Api.Tests/BookTests.cs': null,
+    ...NO_CODE,
     'memory/plans/CSX-1.md': null,
     'knowledge/user-stories/CSX-3.md': story('CSX-3', 'ready'),
     '.github/copilot-instructions.md': 'rules\n',
@@ -206,19 +211,20 @@ test('pr: a maintenance branch may change stories and harness files', () => {
 });
 
 test('pr: a maintenance branch that changes a root build file fails MAINT_PRODUCT', () => {
-  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'Directory.Build.props': '<Project/>\n' });
+  const dir = work({ ...NO_CODE, 'Directory.Build.props': '<Project/>\n' });
   assert.deepEqual(pr(dir, 'harness/tidy').codes, ['MAINT_PRODUCT']);
 });
 
 test('pr: MAINT_PRODUCT', () => {
   const r = pr(work(), 'harness/tidy');
-  assert.deepEqual(r.codes, ['MAINT_PRODUCT', 'MAINT_PRODUCT']);
+  assert.deepEqual(r.codes, ['MAINT_PRODUCT', 'MAINT_PRODUCT', 'MAINT_PRODUCT']);
   assert.match(r.out, /^FAIL MAINT_PRODUCT src\/Api\/Books\/BookEndpoints\.cs /m);
-  assert.match(r.out, /^FAILED \(2\)$/m);
+  assert.match(r.out, /^FAIL MAINT_PRODUCT tests\/Api\.UnitTests\/IsbnTests\.cs /m);
+  assert.match(r.out, /^FAILED \(3\)$/m);
 });
 
 test('pr: a maintenance branch also lints the stories', () => {
-  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'knowledge/user-stories/CSX-3.md': story('CSX-3', 'shipped') });
+  const dir = work({ ...NO_CODE, 'knowledge/user-stories/CSX-3.md': story('CSX-3', 'shipped') });
   assert.deepEqual(pr(dir, 'stories/edit').codes, ['STORY_STATUS']);
 });
 
@@ -231,7 +237,7 @@ test('pr: STORY_MISSING', () => {
 
 test('pr: STORY_NOT_READY', () => {
   const dir = work({
-    'tests/Api.Tests/BookTests.cs': TESTS.replaceAll('CSX-1', 'CSX-3'),
+    'tests/Api.IntegrationTests/BookTests.cs': TESTS.replaceAll('CSX-1', 'CSX-3'),
     'memory/plans/CSX-1.md': null,
     'memory/notes/CSX-1.md': null,
     'memory/plans/CSX-3.md': trace({ id: 'CSX-3', hash: storyHash(story('CSX-3', 'draft')) }),
@@ -246,7 +252,8 @@ test('pr: STORY_NOT_READY for a story already marked done', () => {
   write(dir, 'knowledge/user-stories/CSX-5.md', story('CSX-5', 'done'));
   commit(dir, 'a delivered story');
   write(dir, 'src/Api/Books/BookEndpoints.cs', '// endpoints\n');
-  write(dir, 'tests/Api.Tests/BookTests.cs', TESTS.replaceAll('CSX-1', 'CSX-5'));
+  write(dir, 'tests/Api.IntegrationTests/BookTests.cs', TESTS.replaceAll('CSX-1', 'CSX-5'));
+  write(dir, 'tests/Api.UnitTests/IsbnTests.cs', UNIT);
   write(dir, 'memory/plans/CSX-5.md', trace({ id: 'CSX-5', hash: storyHash(story('CSX-5', 'done')) }));
   write(dir, 'memory/notes/CSX-5.md', '## Built\nx\n');
   const r = pr(dir, 'story/CSX-5-again');
@@ -265,6 +272,8 @@ test('pr: story lint findings are reported with their own codes', () => {
   write(dir, 'knowledge/user-stories/CSX-1.md', bad);
   commit(dir, 'story edited on main');
   write(dir, 'src/Api/Books/More.cs', '// more\n');
+  write(dir, 'tests/Api.IntegrationTests/BookTests.cs', `${TESTS}// more\n`);
+  write(dir, 'tests/Api.UnitTests/MoreTests.cs', UNIT);
   assert.deepEqual(pr(dir).codes, ['STORY_QUESTIONS']);
 });
 
@@ -373,8 +382,8 @@ test('pr: PACKAGE for an npm package outside the allow-list', () => {
 
 test('pr: AC_UNTESTED when a token is missing; AC10 and build output do not count for AC1', () => {
   const dir = work({
-    'tests/Api.Tests/BookTests.cs': '[Trait("AC", "CSX-1/AC10")]\n[Trait("AC", "CSX-1/AC2")]\n',
-    'tests/Api.Tests/bin/Debug/Copy.cs': '[Trait("AC", "CSX-1/AC1")]\n',
+    'tests/Api.IntegrationTests/BookTests.cs': '[Trait("AC", "CSX-1/AC10")]\n[Trait("AC", "CSX-1/AC2")]\n',
+    'tests/Api.IntegrationTests/bin/Debug/Copy.cs': '[Trait("AC", "CSX-1/AC1")]\n',
     'memory/plans/CSX-1.md': trace({ planned: ['tests/**'] }),
   });
   const r = pr(dir);
@@ -384,8 +393,8 @@ test('pr: AC_UNTESTED when a token is missing; AC10 and build output do not coun
 
 test('pr: AC_UNTESTED when the only tokens are in a file git ignores, such as an old test report', () => {
   const dir = work({
-    'tests/Api.Tests/BookTests.cs': '// no tokens\n',
-    'tests/Api.Tests/TestResults/old.trx': 'CSX-1/AC1 CSX-1/AC2\n',
+    'tests/Api.IntegrationTests/BookTests.cs': '// no tokens\n',
+    'tests/Api.IntegrationTests/TestResults/old.trx': 'CSX-1/AC1 CSX-1/AC2\n',
   });
   assert.deepEqual(pr(dir).codes, ['AC_UNTESTED', 'AC_UNTESTED']);
 });
@@ -404,7 +413,7 @@ test('pr: a shallow clone is a clear message, not a finding for every file', () 
 
 test('pr: a token in a Gherkin tag or a Playwright title under web/ counts', () => {
   const dir = work({
-    'tests/Api.Tests/BookTests.cs': '// no tokens here\n',
+    'tests/Api.IntegrationTests/BookTests.cs': '// no tokens here\n',
     'tests/Acceptance/Books.feature': '@CSX-1/AC1\nScenario: add a book\n',
     'web/tests/books.spec.ts': "test('CSX-1/AC2 shows an error', async () => {});\n",
     'memory/plans/CSX-1.md': trace({ planned: ['tests/**', 'web/**'] }),
@@ -414,7 +423,7 @@ test('pr: a token in a Gherkin tag or a Playwright title under web/ counts', () 
 
 test('pr reports every failure rather than stopping at the first', () => {
   const dir = work({
-    'tests/Api.Tests/BookTests.cs': '// no tokens\n',
+    'tests/Api.IntegrationTests/BookTests.cs': '// no tokens\n',
     '.vscode/settings.json': '{}',
     'memory/plans/CSX-1.md': trace({ id: 'CSX-2', hash: 'stale', questions: '- Why?' }),
   });
@@ -560,7 +569,7 @@ test('pr: NOTE_MISSING when product code changed and there is no note', () => {
 });
 
 test('pr: a plan-only branch that stops on a question needs no note', () => {
-  const r = pr(work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'memory/notes/CSX-1.md': null,
+  const r = pr(work({ ...NO_CODE, 'memory/notes/CSX-1.md': null,
     'memory/plans/CSX-1.md': trace({ questions: '- AC1: which route?' }) }));
   assert.ok(r.codes.includes('QUESTIONS'), r.out);
   assert.ok(!r.codes.includes('NOTE_MISSING'), r.out);
@@ -578,7 +587,7 @@ test('pr: with numeric story IDs, 1234/AC1 is not satisfied by 11234/AC1', () =>
     'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
     'memory/plans/1234.md': trace({ id: '1234', hash: storyHash(s) }),
     'memory/notes/1234.md': '## Built\nx\n',
-    'tests/Api.Tests/BookTests.cs': '[Trait("AC", "11234/AC1")]\n[Trait("AC", "1234/AC2")]\n',
+    'tests/Api.IntegrationTests/BookTests.cs': '[Trait("AC", "11234/AC1")]\n[Trait("AC", "1234/AC2")]\n',
   }, { 'harness/config.json': numeric, 'knowledge/user-stories/1234.md': s, 'knowledge/user-stories/CSX-1.md': story('CSX-1', 'ready').replace('id: CSX-1', 'id: 77') });
   const r = pr(dir, 'story/1234-add-book');
   assert.deepEqual(r.codes, ['AC_UNTESTED'], r.out);
@@ -586,7 +595,7 @@ test('pr: with numeric story IDs, 1234/AC1 is not satisfied by 11234/AC1', () =>
 });
 
 test('pr: PACKAGE also runs on a maintenance branch', () => {
-  const dir = work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.Tests/BookTests.cs': null, 'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
+  const dir = work({ ...NO_CODE, 'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
     'Directory.Build.props': '<Project><ItemGroup><PackageReference Include="Serilog" Version="4.0.0" /></ItemGroup></Project>\n' });
   const r = pr(dir, 'harness/build');
   assert.deepEqual([...r.codes].sort(), ['MAINT_PRODUCT', 'PACKAGE'], r.out);
@@ -742,4 +751,61 @@ test('doctor warns when the hook saw an edit call but could not read which file 
   assert.equal(r.code, 0, r.out);
   assert.equal(r.out.match(/^NO PATH READ: /gm)?.length, 1, r.out);
   assert.match(r.out, /^NO PATH READ: edit \(argument keys: uri\) /m);
+});
+
+// --- TESTS_MISSING: unit tests and integration tests for every change under src/ ---
+
+test('pr: TESTS_MISSING when src changed and no unit test changed', () => {
+  const r = pr(work({ 'tests/Api.UnitTests/IsbnTests.cs': null }));
+  assert.deepEqual(r.codes, ['TESTS_MISSING'], r.out);
+  assert.match(r.out, /no unit test changed under tests\/\*UnitTests\/\*\*/);
+  assert.match(r.out, /unit-tests: none/);
+});
+
+test('pr: TESTS_MISSING when src changed and no integration test changed', () => {
+  // The AC tokens sit in the unit test here, so only the missing kind is reported.
+  const r = pr(work({ 'tests/Api.IntegrationTests/BookTests.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': TESTS }));
+  assert.deepEqual(r.codes, ['TESTS_MISSING'], r.out);
+  assert.match(r.out, /no integration test changed under tests\/\*IntegrationTests\/\*\*/);
+});
+
+test('pr: both kinds missing gives two findings', () => {
+  const r = pr(work({ 'tests/Api.IntegrationTests/BookTests.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': null, 'tests/Other/Tokens.cs': TESTS,
+    'memory/plans/CSX-1.md': trace({ planned: ['tests/Other/**'] }) }));
+  assert.deepEqual(r.codes, ['TESTS_MISSING', 'TESTS_MISSING'], r.out);
+});
+
+test('pr: "unit-tests: none" in the plan waives the unit tests, and only the unit tests', () => {
+  const waived = trace().replace('story: CSX-1\n', 'story: CSX-1\nunit-tests: none\n');
+  assert.deepEqual(pr(work({ 'tests/Api.UnitTests/IsbnTests.cs': null, 'memory/plans/CSX-1.md': waived })).codes, []);
+  const r = pr(work({ 'tests/Api.IntegrationTests/BookTests.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': TESTS, 'memory/plans/CSX-1.md': waived }));
+  assert.deepEqual(r.codes, ['TESTS_MISSING'], r.out);
+  assert.match(r.out, /integration test/);
+  // Any other value is not a waiver.
+  const other = trace().replace('story: CSX-1\n', 'story: CSX-1\nunit-tests: later\n');
+  assert.deepEqual(pr(work({ 'tests/Api.UnitTests/IsbnTests.cs': null, 'memory/plans/CSX-1.md': other })).codes, ['TESTS_MISSING']);
+});
+
+test('pr: a change that touches no file under src/ needs neither kind', () => {
+  // Only a test changed: for example a test strengthened after review.
+  const r = pr(work({ 'src/Api/Books/BookEndpoints.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': null }));
+  assert.deepEqual(r.codes, [], r.out);
+});
+
+test('pr: the test folders are whatever the base config says', () => {
+  const custom = JSON.parse(readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
+  custom.unitTestPaths = ['tests/Unit/**'];
+  custom.integrationTestPaths = ['tests/Integration/**'];
+  const files = { 'tests/Api.IntegrationTests/BookTests.cs': null, 'tests/Api.UnitTests/IsbnTests.cs': null,
+    'tests/Unit/IsbnTests.cs': UNIT, 'tests/Integration/BookTests.cs': TESTS, 'memory/plans/CSX-1.md': trace({ planned: ['tests/Unit/**', 'tests/Integration/**'] }) };
+  assert.deepEqual(pr(work(files, { 'harness/config.json': JSON.stringify(custom) })).codes, []);
+  // With the default folders the same files do not count.
+  assert.deepEqual(pr(work(files)).codes, ['TESTS_MISSING', 'TESTS_MISSING']);
+});
+
+test('pr: a base config from before this check still gets the default folders', () => {
+  const old = JSON.parse(readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
+  for (const key of ['codePaths', 'unitTestPaths', 'integrationTestPaths']) delete old[key];
+  const r = pr(work({ 'tests/Api.UnitTests/IsbnTests.cs': null }, { 'harness/config.json': JSON.stringify(old) }));
+  assert.deepEqual(r.codes, ['TESTS_MISSING'], r.out);
 });

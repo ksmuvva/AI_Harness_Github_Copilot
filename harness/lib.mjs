@@ -7,7 +7,14 @@ import { join, posix, resolve } from 'node:path';
 const slash = (p) => String(p).replace(/\\/g, '/');
 
 // A config written before these keys existed (an older base branch) still works.
-export const withDefaults = (config) => ({ knowledgeDir: 'knowledge', notesDir: 'memory/notes', ...config });
+export const withDefaults = (config) => ({
+  knowledgeDir: 'knowledge',
+  notesDir: 'memory/notes',
+  codePaths: ['src/**'],
+  unitTestPaths: ['tests/*UnitTests/**'],
+  integrationTestPaths: ['tests/*IntegrationTests/**'],
+  ...config,
+});
 
 export function loadConfig(root) {
   return withDefaults(JSON.parse(readFileSync(join(root, 'harness/config.json'), 'utf8')));
@@ -117,6 +124,7 @@ export function planInfo(root, config, id) {
     planned: listed(sec['planned changes']),
     questions: filled('questions') ? openQuestions(sec.questions) : null,
     sources: filled('sources') ? listed(sec.sources).map((s) => s.replace(/#.*$/, '')) : null,
+    unitTests: String(data['unit-tests'] ?? '').toLowerCase(), // 'none' waives the unit tests, in the open
   };
 }
 

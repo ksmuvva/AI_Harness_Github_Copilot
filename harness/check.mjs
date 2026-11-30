@@ -117,6 +117,17 @@ function storyChecks(root, cfg, id, base, files) {
   if (files.some((f) => matchesAny(f, cfg.productPaths)) && !existsSync(join(root, noteFile)))
     add('NOTE_MISSING', `${noteFile} does not exist; the implement-story skill writes it when the story is built`);
 
+  // Every change under the code paths comes with both kinds of test. A deleted test does not count.
+  // The plan may waive the unit tests ("unit-tests: none") where there is no logic to call on its own; the reviewer sees it.
+  if (files.some((f) => matchesAny(f, cfg.codePaths))) {
+    const changed = (globs) => files.some((f) => matchesAny(f, globs) && existsSync(join(root, f)));
+    const code = cfg.codePaths.join(', ');
+    if (plan?.unitTests !== 'none' && !changed(cfg.unitTestPaths))
+      add('TESTS_MISSING', `code under ${code} changed but no unit test changed under ${cfg.unitTestPaths.join(', ')}; add unit tests for the logic, or, if the change has no logic that can be called on its own, set "unit-tests: none" in ${traceFile} and say why in its plan table`);
+    if (!changed(cfg.integrationTestPaths))
+      add('TESTS_MISSING', `code under ${code} changed but no integration test changed under ${cfg.integrationTestPaths.join(', ')}; add an integration test for each acceptance criterion`);
+  }
+
   for (const ac of untestedAcs(root, cfg, id, acIds))
     add('AC_UNTESTED', `no test under ${cfg.testPaths.join(', ')} carries the token ${id}/${ac}`);
 

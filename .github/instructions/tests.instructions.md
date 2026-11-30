@@ -9,7 +9,7 @@ Frameworks and versions are in `knowledge/stack.md`. Patterns and fixtures are i
 
 - **Unit test**: one function or class, called directly. No HTTP, no database, no file system. Write one for every rule, calculation, validation and mapping you add or change. Lives in `tests/<App>.UnitTests/`.
 - **Integration test**: the running API through HTTP with `WebApplicationFactory<Program>`, and real PostgreSQL when the code path reaches the database. Write at least one for every acceptance criterion; it carries the AC token. Lives in `tests/<App>.IntegrationTests/`.
-- Follow the existing test layout if it differs. If a change has no logic that can be called on its own (wiring only), say so in the final report; do not skip unit tests silently and do not invent a meaningless one.
+- The two folders are set in `harness/config.json`, and the check fails with `TESTS_MISSING` when code under `src/` changes without a changed test of each kind. If a change has no logic that can be called on its own (wiring only), do not invent a meaningless unit test: put `unit-tests: none` in the plan's frontmatter and say why in the plan table. The reviewer decides whether that is true.
 - The AC token is the literal `<ID>/AC<n>`: xUnit `[Trait("AC", "CSX-123/AC1")]`, Reqnroll tag `@CSX-123/AC1` on the scenario. Use the story ID from the branch name. Never add a token for another story and never change the token on an existing test.
 - Write the test first, watch it fail for the reason you expect, then make it pass.
 - One behaviour per test. Several assertions are fine when they describe the same outcome. No loops, branches or `try/catch` in a test body.
