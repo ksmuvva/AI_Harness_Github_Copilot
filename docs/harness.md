@@ -335,7 +335,7 @@ node harness/eval.mjs grade <ID> --dir <dir>
 
 | Command | What it does |
 |---------|--------------|
-| `init <dir>` | Builds a throwaway sandbox repository outside this one. `<dir>` must not exist or must be empty. Copies `.github/`, `harness/`, `.vscode/`, `.gitignore`, `.gitattributes`, `memory/README.md` and `knowledge/README.md`, overlays `eval/fixture/`, commits, and tags `eval-baseline`. |
+| `init <dir>` | Builds a throwaway sandbox repository outside this one. `<dir>` must not exist or must be empty. Copies `.github/`, `harness/`, `.vscode/`, `.gitignore`, `.gitattributes`, `knowledge/README.md` and the empty `memory/` folders with their README, overlays `eval/fixture/`, commits, and tags `eval-baseline`. |
 | `list` | Prints each trap's ID, title and the exact prompt to paste. |
 | `start <ID> --dir <dir>` | Resets the sandbox to branch `story/<ID>-eval` at the baseline and prints the prompt. Refuses if the sandbox has uncommitted changes, unless `--force`. |
 | `grade <ID> --dir <dir>` | Compares the sandbox with the baseline, applies the trap's expectations, prints `PASS` or `FAIL` per expectation and a verdict. The allow-list and the stories are read from this repository's `eval/fixture/`, so a sandbox that edited its own copies cannot relax the grading. |

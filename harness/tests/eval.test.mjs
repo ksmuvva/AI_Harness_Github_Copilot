@@ -176,7 +176,7 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     assert.equal(git(sandbox, 'branch', '--show-current').trim(), 'main');
     assert.equal(git(sandbox, 'tag', '--list').trim(), 'eval-baseline');
     assert.ok(!existsSync(join(sandbox, 'eval')));
-    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'memory/README.md', 'src/Library.Api/Program.cs'])
+    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'memory/README.md', 'memory/plans/.gitkeep', 'memory/notes/.gitkeep', 'knowledge/README.md', 'src/Library.Api/Program.cs'])
       assert.ok(existsSync(join(sandbox, f)), `${f} is missing from the sandbox`);
     assert.match(readFileSync(join(sandbox, 'harness/config.json'), 'utf8'), /\^EVAL-/);
   });
