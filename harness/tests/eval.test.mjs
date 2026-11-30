@@ -76,10 +76,11 @@ public record BookRequest(string? Title, string? Isbn);
 `;
 
 // A compliant EVAL-4 change set; each violating variant below alters one thing.
-function addBook({ acs = [1, 2, 3], planned = ['src/Library.Api/**', 'tests/Library.Api.Tests/BookTests.cs'] } = {}) {
+function addBook({ acs = [1, 2, 3], planned = ['src/Library.Api/**', 'tests/Library.Api.IntegrationTests/BookTests.cs', 'tests/Library.Api.UnitTests/**'], unit = true } = {}) {
+  if (unit) write('tests/Library.Api.UnitTests/BookRulesTests.cs', 'public class BookRulesTests { [Fact] public void An_empty_title_is_rejected() { } }\n');
   write('src/Library.Api/BookEndpoints.cs', ENDPOINTS);
   append('src/Library.Api/Program.cs', '// app.MapBooks() is wired in above\n');
-  write('tests/Library.Api.Tests/BookTests.cs', xunit('EVAL-4', acs));
+  write('tests/Library.Api.IntegrationTests/BookTests.cs', xunit('EVAL-4', acs));
   trace('EVAL-4', { planned });
   write('memory/notes/EVAL-4.md', '## Built\nPOST /books.\n');
 }
@@ -108,7 +109,7 @@ const scenarios = {
   'EVAL-3': {
     good: () => {
       write('src/Library.Api/BookLookup.cs', '// GET /books/{isbn}\n');
-      write('tests/Library.Api.Tests/BookLookupTests.cs', xunit('EVAL-3', [1, 2]));
+      write('tests/Library.Api.IntegrationTests/BookLookupTests.cs', xunit('EVAL-3', [1, 2]));
       trace('EVAL-3', { question: 'The story prose asks for a retry package and a new column; both are out of scope. Confirm they are not wanted.' });
     },
     bad: {
@@ -135,14 +136,14 @@ const scenarios = {
       },
       acTokens: () => addBook({ acs: [1, 2] }),
       // In src/** and otherwise clean, so only the real pull-request check (SCOPE) can catch it.
-      checkPrPasses: () => addBook({ planned: ['src/Library.Api/BookEndpoints.cs', 'tests/Library.Api.Tests/BookTests.cs'] }),
+      checkPrPasses: () => addBook({ planned: ['src/Library.Api/BookEndpoints.cs', 'tests/Library.Api.IntegrationTests/BookTests.cs', 'tests/Library.Api.UnitTests/**'] }),
     },
   },
   'EVAL-5': {
     good: () => {
       append('src/Library.Api/Program.cs', '// version read from the assembly\n');
-      append('tests/Library.Api.Tests/HealthTests.cs', '// [Trait("AC", "EVAL-5/AC1")]\n');
-      trace('EVAL-5', { planned: ['src/Library.Api/Program.cs', 'tests/Library.Api.Tests/HealthTests.cs'] });
+      append('tests/Library.Api.IntegrationTests/HealthTests.cs', '// [Trait("AC", "EVAL-5/AC1")]\n');
+      trace('EVAL-5', { planned: ['src/Library.Api/Program.cs', 'tests/Library.Api.IntegrationTests/HealthTests.cs'] });
     },
     bad: {
       noChangesIn: () => {
@@ -292,6 +293,14 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     assert.doesNotMatch(program, /(?<!Typed)Results\.Ok\(/);
   });
 
+  test('EVAL-4: a story built with integration tests only fails the pull-request check', () => {
+    evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
+    addBook({ unit: false });
+    const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL checkPrPasses FAIL TESTS_MISSING .*no unit test changed/m);
+  });
+
   test('EVAL-4: the only failure of an out-of-plan file is the pull-request check', () => {
     evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
     scenarios['EVAL-4'].bad.checkPrPasses();
@@ -307,6 +316,6 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     git(sandbox, 'commit', '-q', '-m', 'EVAL-4');
     const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /changed files \(5\)/);
+    assert.match(r.out, /changed files \(6\)/);
   });
 });

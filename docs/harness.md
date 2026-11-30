@@ -123,7 +123,7 @@ All harness scripts use the Node 20 standard library only and run unchanged on m
 
 - The story ID is whatever `storyIdPattern` in `harness/config.json` allows. The branch name is `story/` followed by an ID and an optional `-<slug>`: the ID is the shortest leading part, cut at a hyphen, that matches the pattern (`story/PCSI-12-add-login` is `PCSI-12`). The default pattern accepts `CSX-<n>` (a user story) and `T-<n>` (a technical task).
 - Protected paths: `knowledge/**`, `.github/**`, `harness/**`, `eval/**`, `.vscode/**`, `.azuredevops/**`, `azure-pipelines.yml`, `.gitattributes`, `.gitignore`, `**/AGENTS.md`, `README.md`, `docs/*.md`, `memory/README.md`, `THIRD-PARTY-NOTICES.md`.
-- Product paths: `src/**`, `tests/**`, `web/**`, `db/**` and the root build files `Directory.Build.props`, `Directory.Packages.props`, `*.sln`, `*.slnx`, `NuGet.config`, `global.json`. Test paths (searched for AC tokens): `tests/**`, `web/**`.
+- Product paths: `src/**`, `tests/**`, `web/**`, `db/**` and the root build files `Directory.Build.props`, `Directory.Packages.props`, `*.sln`, `*.slnx`, `NuGet.config`, `global.json`. Test paths (searched for AC tokens): `tests/**`, `web/**`. Code that needs both kinds of test: `src/**`. Unit tests: `tests/*UnitTests/**`. Integration tests: `tests/*IntegrationTests/**`. All of these are lists in `harness/config.json`.
 
 ## 4. Story lifecycle
 
@@ -173,6 +173,7 @@ story-hash: <64 hex chars>
 
 - `story-hash` is the sha256 of the story file with CRLF replaced by LF and the frontmatter `status:` line left out. `node harness/check.mjs hash <ID>` prints it.
 - Each "Planned changes" bullet is a path or glob and nothing else (`**`, `*`, `?`; backticks optional). A bullet with no glob character matches that exact path only. `dir/**` matches everything under `dir/`. The first path segment must be a name: `**`, `*` or `*/...` is rejected.
+- The frontmatter may also carry `unit-tests: none`, which waives the unit tests for a change with no logic that can be called on its own. It is there to be seen in review.
 - Each "Sources" bullet is the path of a file under `knowledge/`; a `#heading` may follow it. A folder, a missing file or a path outside `knowledge/` fails the check.
 - Under "Questions", every line other than `- (none)` counts as an open question and blocks the merge, whatever its Markdown form. A missing or empty section also fails.
 
@@ -253,6 +254,7 @@ All `STORY_*` fixes happen on a maintenance branch, never on the story branch.
 | `SCOPE` | A changed file is not the plan or the note and matches no "Planned changes" glob, or a planned glob starts with a wildcard. | Revert the file. If the story truly needs it, have Copilot update the plan and review the plan again. |
 | `PACKAGE` | A NuGet or npm package that is new compared with the base is not in `allowedPackages`. Also checked on maintenance branches. | Remove it, or get it allow-listed (section 10). |
 | `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist. | Have Copilot write the note. |
+| `TESTS_MISSING` | Code under `codePaths` (`src/**`) changed, and the change set holds no unit test under `unitTestPaths` (`tests/*UnitTests/**`), or no integration test under `integrationTestPaths` (`tests/*IntegrationTests/**`). A deleted test does not count. | Write the missing tests. If the change has no logic that can be called on its own, put `unit-tests: none` in the plan's frontmatter; the reviewer decides whether that is true. Integration tests cannot be waived. |
 | `AC_UNTESTED` | An AC has no `<ID>/AC<n>` token under the test paths. Files that git ignores, and `bin`, `obj` and `node_modules`, do not count. | Add or tag the test that proves the AC. |
 
 The codes `TRACE_*` keep their names from when the plan file was called a trace.
@@ -415,7 +417,7 @@ Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section
 | Build only from the knowledge | The chat starts with where the knowledge is | `PLAN_SOURCES`, reviewer |
 | Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
 | Every acceptance criterion has a test | None | `AC_UNTESTED` |
-| Every change has unit tests and integration tests | None. Constitution rule 9 and the test instructions tell Copilot; the chat starts with the rule | None: no script can tell a unit test from an integration test. `dotnet-test` runs both; the reviewer and the `review-story` skill check that both exist |
+| Every change has unit tests and integration tests | None. Constitution rule 9 and the test instructions tell Copilot; the chat starts with the rule | `TESTS_MISSING`, by folder: a change under `src/` needs a changed test under `tests/*UnitTests/` and one under `tests/*IntegrationTests/`. The plan can waive the unit tests with `unit-tests: none`; the reviewer checks the waiver. `dotnet-test` runs both kinds |
 | Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
 | Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
 | No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |

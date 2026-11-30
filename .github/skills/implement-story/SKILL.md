@@ -83,6 +83,7 @@ If the check fails, fix the work, not the check:
 | `TRACE_STALE` | The story changed after planning | Use `story-change-impact` |
 | `PLAN_SOURCES` | The plan does not list the `knowledge/` files it was built from | Add them under "Sources" |
 | `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist | Write the note |
+| `TESTS_MISSING` | Code under `src/` changed without a changed unit test, or without a changed integration test | Write the missing tests. Only if there is truly no logic to unit test: add `unit-tests: none` to the plan and tell the user |
 | `STORY_BLOCKED` | A story in `depends-on` is not `done` | Stop and tell the user |
 | `QUESTIONS` | The plan has an open question | Get it answered; do not delete it yourself |
 | `STORY_NOT_READY` or a `STORY_*` code | The story is not buildable | Stop and tell the user |

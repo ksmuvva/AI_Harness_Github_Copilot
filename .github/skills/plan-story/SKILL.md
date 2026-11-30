@@ -65,7 +65,7 @@ Write each question so the product owner can answer in one line: quote the AC id
 For every AC decide both kinds of test (`.github/instructions/tests.instructions.md` defines them):
 
 - **The integration test**: file and test name. It goes through HTTP (Playwright for UI) and will carry the token `<ID>/AC<n>`.
-- **The unit tests**: file and test names for each rule, calculation, validation or mapping the AC adds or changes. If the AC adds no logic that can be called on its own, write `none: wiring only` and say so in your message; do not invent one.
+- **The unit tests**: file and test names for each rule, calculation, validation or mapping the AC adds or changes. If the AC adds no logic that can be called on its own, write `none: wiring only` in the table, add the line `unit-tests: none` to the plan's frontmatter, and say so in your message; do not invent a test. Without that line the check fails with `TESTS_MISSING`.
 - **The files**: the fewest product files that make that test pass. Prefer an existing file and pattern over a new one. Do not plan a new project, layer or shared helper unless an AC cannot be met without it.
 
 If you cannot name the integration test for an AC, the AC is not yet testable; go back to step 4.
