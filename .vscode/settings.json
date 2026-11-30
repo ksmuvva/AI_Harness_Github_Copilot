@@ -3,7 +3,6 @@
   "chat.tools.edits.autoApprove": {
     "**/.github/**": false,
     "**/harness/**": false,
-    "**/user-stories/**": false,
-    "**/docs/data-model/**": false
+    "**/knowledge/**": false
   }
 }

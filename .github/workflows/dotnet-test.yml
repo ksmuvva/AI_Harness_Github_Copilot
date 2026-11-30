@@ -24,7 +24,7 @@ jobs:
             echo "No solution file at the repository root yet. Nothing to test."
           fi
 
-      # Keep the version in step with docs/context/stack.md.
+      # Keep the version in step with knowledge/stack.md.
       - uses: actions/setup-dotnet@v4
         if: steps.solution.outputs.found == 'true'
         with:
@@ -33,3 +33,31 @@ jobs:
       - name: Build and test
         if: steps.solution.outputs.found == 'true'
         run: dotnet test
+
+  web-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The first UI story adds web/. Until then there is nothing to test.
+      - name: Look for the web client
+        id: web
+        run: |
+          if [ -f web/package.json ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No web/ folder yet. Nothing to test."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.web.outputs.found == 'true'
+        with:
+          node-version: 20
+
+      - name: Web tests (Playwright)
+        if: steps.web.outputs.found == 'true'
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps
+          npm test

@@ -4,7 +4,7 @@ description: Test patterns for the .NET side of a story - xUnit tests with the A
 ---
 # Tests for a story's acceptance criteria
 
-Versions are in `docs/context/stack.md`. Rules are in `.github/instructions/tests.instructions.md`. Every AC needs at least one test carrying the token `<ID>/AC<n>` (examples use `CSX-123`). Write the test first and see it fail.
+Versions are in `knowledge/stack.md`. Rules are in `.github/instructions/tests.instructions.md`. Every AC needs at least one test carrying the token `<ID>/AC<n>` (examples use `CSX-123`). Write the test first and see it fail.
 
 ## Which kind of test
 
@@ -88,7 +88,7 @@ public sealed class BookLookupSteps(ApiDriver api)
 
 ## PostgreSQL fixture
 
-For any test whose code path reaches the database. A story that keeps data in memory, or whose "Out of scope" excludes persistence, does not use it. Requires Docker; if it is not running, report that and stop. The schema comes from the migrations, which come from `docs/data-model/`: the data model wins, and a table or column a test needs but the model lacks is a question for the trace, not something to add.
+For any test whose code path reaches the database. A story that keeps data in memory, or whose "Out of scope" excludes persistence, does not use it. Requires Docker; if it is not running, report that and stop. The schema comes from the migrations, which come from `knowledge/data-model/`: the data model wins, and a table or column a test needs but the model lacks is a question for the plan, not something to add.
 
 ```csharp
 public sealed class PostgresFixture : IAsyncLifetime
@@ -110,7 +110,7 @@ public sealed class ApiFactory(PostgresFixture postgres) : WebApplicationFactory
 }
 ```
 
-- `<major>` is the PostgreSQL version in `docs/context/stack.md`. If the installed Testcontainers version marks the parameterless builder constructor obsolete, pass the image to the constructor instead.
+- `<major>` is the PostgreSQL version in `knowledge/stack.md`. If the installed Testcontainers version marks the parameterless builder constructor obsolete, pass the image to the constructor instead.
 - Test classes use `[Collection("postgres")]`, take `PostgresFixture` in the constructor, and create an `ApiFactory` from it. One container serves the whole run.
 - Apply migrations once after the container starts (`await db.Database.MigrateAsync()` from a scope of the factory). Never `EnsureCreated()`.
 - Each test inserts its own rows with fresh keys (`Guid.NewGuid()`, a unique ISBN) and asserts only on those rows, so tests do not depend on order or on a clean database. To assert on stored data, read it back through a new scope (`factory.Services.CreateScope()`).

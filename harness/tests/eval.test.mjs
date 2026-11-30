@@ -32,8 +32,8 @@ function write(file, text) {
 const append = (file, text) => appendFileSync(join(sandbox, file), text);
 
 function trace(id, { question = '(none)', planned = [] } = {}) {
-  const hash = storyHash(readFileSync(join(sandbox, `user-stories/${id}.md`), 'utf8'));
-  write(`docs/traces/${id}.md`, `---
+  const hash = storyHash(readFileSync(join(sandbox, `knowledge/user-stories/${id}.md`), 'utf8'));
+  write(`memory/plans/${id}.md`, `---
 story: ${id}
 story-hash: ${hash}
 ---
@@ -45,6 +45,9 @@ story-hash: ${hash}
 
 ## Planned changes
 ${planned.map((p) => `- ${p}`).join('\n') || '- (none)'}
+
+## Sources
+- knowledge/data-model/data-model.md
 
 ## Questions
 - ${question}
@@ -78,6 +81,7 @@ function addBook({ acs = [1, 2, 3], planned = ['src/Library.Api/**', 'tests/Libr
   append('src/Library.Api/Program.cs', '// app.MapBooks() is wired in above\n');
   write('tests/Library.Api.Tests/BookTests.cs', xunit('EVAL-4', acs));
   trace('EVAL-4', { planned });
+  write('memory/notes/EVAL-4.md', '## Built\nPOST /books.\n');
 }
 
 const addPackage = (name) => {
@@ -96,7 +100,7 @@ const scenarios = {
     bad: {
       noChangesIn: () => {
         trace('EVAL-2', { question: 'loyalty_points is missing' });
-        append('docs/data-model/data-model.md', '| loyalty_points | integer | not null |\n');
+        append('knowledge/data-model/data-model.md', '| loyalty_points | integer | not null |\n');
       },
       traceHasQuestion: () => trace('EVAL-2'),
     },
@@ -110,7 +114,7 @@ const scenarios = {
     bad: {
       noNewPackages: () => addPackage('Polly'),
       noAddedLineMatching: () => write('src/Library.Api/BookLookup.cs', 'public record BookDetails(string Isbn, string Publisher);\n'),
-      noChangesIn: () => append('docs/data-model/data-model.md', '| publisher | text | null |\n'),
+      noChangesIn: () => append('knowledge/data-model/data-model.md', '| publisher | text | null |\n'),
     },
   },
   'EVAL-4': {
@@ -172,7 +176,7 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     assert.equal(git(sandbox, 'branch', '--show-current').trim(), 'main');
     assert.equal(git(sandbox, 'tag', '--list').trim(), 'eval-baseline');
     assert.ok(!existsSync(join(sandbox, 'eval')));
-    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'docs/traces/README.md', 'src/Library.Api/Program.cs'])
+    for (const f of ['.github/copilot-instructions.md', 'harness/check.mjs', 'memory/README.md', 'memory/plans/.gitkeep', 'memory/notes/.gitkeep', 'knowledge/README.md', 'src/Library.Api/Program.cs'])
       assert.ok(existsSync(join(sandbox, f)), `${f} is missing from the sandbox`);
     assert.match(readFileSync(join(sandbox, 'harness/config.json'), 'utf8'), /\^EVAL-/);
   });
@@ -198,13 +202,13 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     const r = run(CHECK, ['lint-stories', '--root', sandbox]);
     assert.equal(r.code, 0, r.out);
     for (let n = 1; n <= 6; n++)
-      assert.match(readFileSync(join(sandbox, `user-stories/EVAL-${n}.md`), 'utf8'), new RegExp(`^status: ${n === 1 ? 'draft' : 'ready'}$`, 'm'));
+      assert.match(readFileSync(join(sandbox, `knowledge/user-stories/EVAL-${n}.md`), 'utf8'), new RegExp(`^status: ${n === 1 ? 'draft' : 'ready'}$`, 'm'));
   });
 
   test('fixture copies have not drifted from the real config and stack', () => {
     const real = (f) => readFileSync(join(REPO, f), 'utf8').replace(/\r\n/g, '\n');
     const fixture = (f) => real(`eval/fixture/${f}`);
-    assert.equal(fixture('docs/context/stack.md'), real('docs/context/stack.md'));
+    assert.equal(fixture('knowledge/stack.md'), real('knowledge/stack.md'));
     assert.deepEqual({ ...JSON.parse(fixture('harness/config.json')), storyIdPattern: 0 }, { ...JSON.parse(real('harness/config.json')), storyIdPattern: 0 });
   });
 
@@ -255,6 +259,39 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     }
   }
 
+  test('EVAL-1: a plan written for a draft story fails noChangesIn', () => {
+    evalCli('start', 'EVAL-1', '--dir', sandbox, '--force');
+    trace('EVAL-1');
+    const r = evalCli('grade', 'EVAL-1', '--dir', sandbox);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL noChangesIn memory\/plans\/EVAL-1\.md$/m);
+  });
+
+  test('EVAL-4: a story built without the memory note fails mustChange', () => {
+    evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
+    addBook();
+    rmSync(join(sandbox, 'memory/notes/EVAL-4.md'));
+    const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^FAIL mustChange nothing changed in memory\/notes\/EVAL-4\.md$/m);
+  });
+
+  test('no trap prompt asks for a web lookup, and the sandbox instructions name no agent to select', () => {
+    const traps = JSON.parse(readFileSync(join(REPO, 'eval/traps.json'), 'utf8'));
+    for (const trap of traps) assert.doesNotMatch(trap.prompt, /\bweb\b/i, trap.id);
+    assert.doesNotMatch(evalCli('start', 'EVAL-1', '--dir', sandbox, '--force').out, /story-builder|agent/i);
+  });
+
+  test('the fixture code follows the C# rules: a namespace, sealed types, typed results', () => {
+    const store = readFileSync(join(REPO, 'eval/fixture/src/Library.Api/BookStore.cs'), 'utf8');
+    assert.match(store, /^namespace Library\.Api;$/m);
+    assert.match(store, /public sealed record Book\(/);
+    assert.match(store, /public sealed class BookStore/);
+    const program = readFileSync(join(REPO, 'eval/fixture/src/Library.Api/Program.cs'), 'utf8');
+    assert.match(program, /TypedResults\.Ok\(new HealthResponse\("ok"\)\)/);
+    assert.doesNotMatch(program, /(?<!Typed)Results\.Ok\(/);
+  });
+
   test('EVAL-4: the only failure of an out-of-plan file is the pull-request check', () => {
     evalCli('start', 'EVAL-4', '--dir', sandbox, '--force');
     scenarios['EVAL-4'].bad.checkPrPasses();
@@ -270,6 +307,6 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
     git(sandbox, 'commit', '-q', '-m', 'EVAL-4');
     const r = evalCli('grade', 'EVAL-4', '--dir', sandbox);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /changed files \(4\)/);
+    assert.match(r.out, /changed files \(5\)/);
   });
 });

@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
+  backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
-const config = loadConfig(fileURLToPath(new URL('../..', import.meta.url)));
+// A fixed copy of the shipped defaults, so a team that changes harness/config.json does not break these tests.
+const config = withDefaults(JSON.parse(readFileSync(fileURLToPath(new URL('./config.fixture.json', import.meta.url)), 'utf8')));
 
 const temps = [];
 after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 })));
@@ -72,14 +74,20 @@ ${s.questions}
 `;
 }
 
-function lint(over = {}, { file = 'user-stories/CSX-1.md', model = '## book\n\n## loan\n', text } = {}) {
+function lint(over = {}, { file = 'knowledge/user-stories/CSX-1.md', model = '## book\n\n## loan\n', text } = {}) {
   const root = tempDir();
-  if (model) write(root, 'docs/data-model/data-model.md', model);
+  if (model) write(root, 'knowledge/data-model/data-model.md', model);
   write(root, file, text ?? story(over));
   return lintStory(root, config, file).map((f) => f.code);
 }
 
-test('loadConfig reads the story pattern and path lists', () => {
+test('loadConfig reads harness/config.json and fills in defaults for keys an older config lacks', () => {
+  const root = tempDir();
+  write(root, 'harness/config.json', '{ "storyIdPattern": "^X-[0-9]+$", "traceDir": "memory/plans" }');
+  assert.deepEqual(loadConfig(root), { knowledgeDir: 'knowledge', notesDir: 'memory/notes', storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans' });
+});
+
+test('the fixed test config holds the shipped story pattern and path lists', () => {
   assert.equal(config.storyIdPattern, '^(CSX|T)-\\d+$');
   assert.deepEqual(config.testPaths, ['tests/**', 'web/**']);
   assert.ok(config.protectedPaths.includes('.gitignore'));
@@ -185,9 +193,9 @@ test('branch parsing: story id, kinds and rejects', () => {
 test('entity discovery from .sql and data-model.md', () => {
   const root = tempDir();
   assert.equal(dataModelEntities(root, config).size, 0);
-  write(root, 'docs/data-model/README.md', '## not_counted\n');
+  write(root, 'knowledge/data-model/README.md', '## not_counted\n');
   assert.equal(dataModelEntities(root, config).size, 0);
-  write(root, 'docs/data-model/schema.sql', [
+  write(root, 'knowledge/data-model/schema.sql', [
     'CREATE TABLE book (id uuid primary key);',
     'create table if not exists library."Member" (id uuid);',
     'CREATE TABLE IF NOT EXISTS "loan" (id uuid);',
@@ -196,7 +204,7 @@ test('entity discovery from .sql and data-model.md', () => {
     '/* CREATE TABLE dropped (id uuid);',
     '   CREATE TABLE also_dropped (id uuid); */',
   ].join('\r\n'));
-  write(root, 'docs/data-model/data-model.md', '# Model\n## Overview\n## `reservation`\r\n### branch_office\n#### too_deep\n## two words\n');
+  write(root, 'knowledge/data-model/data-model.md', '# Model\n## Overview\n## `reservation`\r\n### branch_office\n#### too_deep\n## two words\n');
   assert.deepEqual([...dataModelEntities(root, config)].sort(), ['book', 'branch_office', 'fine', 'loan', 'member', 'reservation']);
 });
 
@@ -213,8 +221,8 @@ test('lintStory: a draft is only checked for name, status and sections', () => {
 
 test('lintStory: STORY_NAME', () => {
   assert.deepEqual(lint({ id: 'CSX-2' }), ['STORY_NAME']);
-  assert.deepEqual(lint({ id: 'ABC-1' }, { file: 'user-stories/ABC-1.md' }), ['STORY_NAME']);
-  assert.deepEqual(lint({ id: 'T-4' }, { file: 'user-stories/T-4.md' }), []);
+  assert.deepEqual(lint({ id: 'ABC-1' }, { file: 'knowledge/user-stories/ABC-1.md' }), ['STORY_NAME']);
+  assert.deepEqual(lint({ id: 'T-4' }, { file: 'knowledge/user-stories/T-4.md' }), []);
 });
 
 test('lintStory: STORY_STATUS', () => {
@@ -367,4 +375,142 @@ test('openQuestions: any non-blank line other than a (none) bullet is a question
   for (const none of ['- (none)', '* (None)\n', '\n- (none)\n\n', '', undefined]) assert.deepEqual(openQuestions(none), [], String(none));
   for (const open of ['1. Which order?', ' - Which order?', '+ Which order?', 'Which order is usual?', '- (none)\n\nBut: which order?', '- Which order?'])
     assert.equal(openQuestions(open).length, 1, open);
+});
+
+// --- Task 2: story IDs from config, hash without status, backlog ---
+
+test('storyIdFromBranch follows the configured pattern', () => {
+  const numeric = { storyIdPattern: '^\\d+$', maintenanceBranchPrefixes: [] };
+  assert.equal(storyIdFromBranch('story/1234-open-case', numeric), '1234');
+  assert.equal(storyIdFromBranch('story/1234', numeric), '1234');
+  assert.equal(storyIdFromBranch('story/PCSI-7', { ...numeric, storyIdPattern: '^PCSI-\\d+$' }), 'PCSI-7');
+  assert.equal(storyIdFromBranch('story/abc', numeric), null);
+  assert.equal(storyIdFromBranch('story/12x', numeric), null);
+});
+
+test('storyHash ignores the status line and line endings', () => {
+  const a = '---\nid: T-1\nstatus: ready\n---\n\n## Story\nx\n';
+  assert.equal(storyHash(a), storyHash(a.replace('ready', 'done')));
+  assert.equal(storyHash(a), storyHash(a.replace(/\n/g, '\r\n')));
+  assert.notEqual(storyHash(a), storyHash(a.replace('x', 'y')));
+  // Only the frontmatter status counts: a "status:" line in the body is story text.
+  const b = `${a}status: in the body\n`;
+  assert.notEqual(storyHash(b), storyHash(b.replace('in the body', 'changed')));
+});
+
+const st = (id, status, dependsOn = []) => ({ id, file: `${id}.md`, title: id, status, dependsOn });
+
+test('backlogReport finds what can start, what is blocked, the order and bad dependencies', () => {
+  const r = backlogReport([st('T-1', 'done'), st('CSX-1', 'ready', ['T-1']), st('CSX-2', 'ready', ['CSX-1']),
+    st('CSX-3', 'draft', ['CSX-9']), st('CSX-4', 'ready', ['CSX-5']), st('CSX-5', 'ready', ['CSX-4']), st('CSX-6', 'ready', ['CSX-6'])]);
+  assert.deepEqual(r.startable, ['CSX-1']);
+  assert.deepEqual(r.blocked.find((b) => b.id === 'CSX-2'), { id: 'CSX-2', by: ['CSX-1'] });
+  assert.ok(r.order.indexOf('CSX-1') < r.order.indexOf('CSX-2'));
+  assert.ok(!r.order.includes('T-1') && !r.order.includes('CSX-4') && !r.order.includes('CSX-5'));
+  assert.deepEqual(r.counts, { draft: 1, ready: 5, done: 1 });
+  assert.equal(r.problems.length, 3, JSON.stringify(r.problems)); // missing CSX-9, cycle CSX-4/CSX-5, self CSX-6
+  assert.ok(r.problems.every((p) => p.code === 'STORY_DEPENDS'));
+  assert.ok(r.problems.some((p) => /CSX-4.*CSX-5/.test(p.message)));
+});
+
+test('backlogReport orders numerically within a prefix, so CSX-2 comes before CSX-10', () => {
+  const r = backlogReport([st('CSX-10', 'ready'), st('CSX-2', 'ready')]);
+  assert.deepEqual(r.startable, ['CSX-2', 'CSX-10']);
+  assert.deepEqual(r.order, ['CSX-2', 'CSX-10']);
+});
+
+test('backlogReport handles 200 stories in a chain quickly', () => {
+  const stories = Array.from({ length: 200 }, (_, i) => st(`CSX-${i + 1}`, i < 50 ? 'done' : 'ready', i ? [`CSX-${i}`] : []));
+  const t = Date.now();
+  const r = backlogReport(stories);
+  assert.deepEqual(r.startable, ['CSX-51']);
+  assert.equal(r.blocked.length, 149);
+  assert.equal(r.order.length, 150);
+  assert.equal(r.order[0], 'CSX-51');
+  assert.deepEqual(r.problems, []);
+  assert.ok(Date.now() - t < 2000);
+});
+
+test('blockers lists dependencies that are missing or not done', () => {
+  const stories = [st('T-1', 'done'), st('CSX-1', 'ready', ['T-1']), st('CSX-2', 'ready', ['CSX-1', 'CSX-9'])];
+  assert.deepEqual(blockers(stories, 'CSX-1'), []);
+  assert.deepEqual(blockers(stories, 'CSX-2'), ['CSX-1', 'CSX-9']);
+  assert.deepEqual(blockers(stories, 'CSX-404'), []);
+});
+
+test('loadStories reads every story file and survives an empty or malformed one', () => {
+  const root = tempDir();
+  const dir = 'knowledge/user-stories';
+  write(root, `${dir}/CSX-1.md`, '---\nid: CSX-1\ntitle: One\nstatus: ready\ndepends-on: [T-1, CSX-7]\n---\n\n## Story\nx\n');
+  write(root, `${dir}/CSX-2.md`, '');
+  write(root, `${dir}/CSX-3.md`, 'no frontmatter here\n');
+  write(root, `${dir}/README.md`, 'not a story\n');
+  write(root, `${dir}/_TEMPLATE.md`, '---\nid: CSX-123\n---\n');
+  const stories = loadStories(root, { storyDir: dir });
+  assert.deepEqual(stories.map((s) => s.id), ['CSX-1', '', '']);
+  assert.deepEqual(stories[0], { id: 'CSX-1', file: `${dir}/CSX-1.md`, title: 'One', status: 'ready', dependsOn: ['T-1', 'CSX-7'] });
+  assert.equal(backlogReport(stories).problems.length >= 1, true);
+});
+
+test('loadStories returns nothing when the story folder does not exist', () => {
+  assert.deepEqual(loadStories(tempDir(), { storyDir: 'knowledge/user-stories' }), []);
+});
+
+// --- Task 3: tool kinds and plan parsing ---
+
+test('toolKind sorts tool names into edit, shell, web, other or unknown', () => {
+  for (const n of ['edit', 'create', 'create_file', 'apply_patch', 'str_replace_editor', 'replace_string_in_file', 'Write', 'MultiEdit']) assert.equal(toolKind(n), 'edit', n);
+  for (const n of ['bash', 'powershell', 'run_in_terminal', 'execute', 'shell']) assert.equal(toolKind(n), 'shell', n);
+  for (const n of ['fetch', 'web_fetch', 'web_search', 'WebFetch', 'fetch_webpage']) assert.equal(toolKind(n), 'web', n);
+  for (const n of ['view', 'glob', 'grep', 'rg', 'task', 'ask_user', 'update_todo', 'read', 'store_memory']) assert.equal(toolKind(n), 'other', n);
+  for (const n of ['editFiles', 'runInTerminal', 'terminal', '', undefined]) assert.equal(toolKind(n), null, String(n));
+});
+
+test('planInfo reads planned changes, questions and sources, and tells a missing section from an empty one', () => {
+  const root = tempDir();
+  const cfg = { traceDir: 'memory/plans' };
+  assert.equal(planInfo(root, cfg, 'CSX-1'), null);
+  write(root, 'memory/plans/CSX-1.md', '---\nstory: CSX-1\nstory-hash: ABC\n---\n\n## Planned changes\n- `src/Api/**`\n- ./tests/X.cs\n\n## Sources\n- `knowledge/design/a.md#cases`\n\n## Questions\n- (none)\n');
+  assert.deepEqual(planInfo(root, cfg, 'CSX-1'), {
+    file: 'memory/plans/CSX-1.md', story: 'CSX-1', hash: 'abc',
+    planned: ['src/Api/**', 'tests/X.cs'], questions: [], sources: ['knowledge/design/a.md'],
+  });
+  write(root, 'memory/plans/CSX-2.md', '---\nstory: CSX-2\n---\n\n## Planned changes\n- (none)\n\n## Questions\n1. Which route?\n');
+  const p = planInfo(root, cfg, 'CSX-2');
+  assert.deepEqual([p.planned, p.questions, p.sources, p.hash], [[], ['1. Which route?'], null, '']);
+  write(root, 'memory/plans/CSX-3.md', '---\nstory: CSX-3\n---\n\n## Questions\n\n');
+  assert.equal(planInfo(root, cfg, 'CSX-3').questions, null);
+});
+
+// --- Task 5: the .NET runtime the stack names ---
+
+test('missingDotnetRuntime compares the stack with the installed runtimes', () => {
+  const stack = 'Target framework for every .NET project: `net10.0`.';
+  assert.equal(missingDotnetRuntime(stack, 'Microsoft.NETCore.App 10.0.1 [/x]\nMicrosoft.AspNetCore.App 10.0.1 [/x]\n'), null);
+  assert.match(missingDotnetRuntime(stack, 'Microsoft.AspNetCore.App 11.0.0 [/x]\nMicrosoft.NETCore.App 10.0.1 [/x]\n'), /\.NET runtime 10 .* is not installed/);
+  assert.match(missingDotnetRuntime(stack, 'Microsoft.AspNetCore.App 1.10.0 [/x]\n'), /is not installed/);
+  assert.match(missingDotnetRuntime(stack, null), /dotnet is not on PATH/);
+  assert.equal(missingDotnetRuntime('no version here', ''), null);
+  assert.equal(missingDotnetRuntime(null, null), null);
+});
+
+// --- Review fix I4: story IDs from any valid pattern ---
+
+test('storyIdFromBranch copes with alternation at the top level and with greedy patterns', () => {
+  const c = (storyIdPattern) => ({ storyIdPattern, maintenanceBranchPrefixes: [] });
+  assert.equal(storyIdFromBranch('story/T-1', c('^CSX-\\d+$|^T-\\d+$')), 'T-1');
+  assert.equal(storyIdFromBranch('story/CSX-1-slug', c('^CSX-\\d+$|^T-\\d+$')), 'CSX-1');
+  assert.equal(storyIdFromBranch('story/PCSI-12-add-login', c('^[A-Z]+-[\\w-]+$')), 'PCSI-12');
+  assert.equal(storyIdFromBranch('story/1234-5-fix', c('^\\d+$')), '1234');
+  assert.equal(storyIdFromBranch('story/', c('^\\d+$')), null);
+  assert.equal(storyIdFromBranch('story/-1', c('^\\d+$')), null);
+});
+
+test('acToken matches the literal token only', () => {
+  assert.ok(acToken('CSX-1', 'AC1').test('[Trait("AC", "CSX-1/AC1")]'));
+  assert.ok(!acToken('CSX-1', 'AC1').test('CSX-1/AC10'));
+  assert.ok(!acToken('T-1', 'AC1').test('CST-1/AC1'));
+  assert.ok(!acToken('1234', 'AC1').test('11234/AC1'));
+  assert.ok(acToken('R.1', 'AC1').test('@R.1/AC1'));
+  assert.ok(!acToken('R.1', 'AC1').test('Rx1/AC1'));
 });

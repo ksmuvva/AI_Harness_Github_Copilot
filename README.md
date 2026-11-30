@@ -1,49 +1,112 @@
 # Copilot agent harness
 
-This repository is a harness that GitHub Copilot's agent in VS Code loads. It makes Copilot build a .NET + PostgreSQL + React case-management product one user story at a time, strictly inside the story's acceptance criteria (ACs) and an authoritative data model. The repository root is the workspace root: product code is built in this same repository, under `src/`, `tests/`, `web/` and `db/`. Those folders do not exist yet; Copilot creates them through stories.
+This repository is a template. Copy it, put your project's knowledge in it, and GitHub Copilot in VS Code builds your product one user story at a time, strictly from that knowledge.
 
-The harness has three layers, weakest to strongest:
+You supply the user stories, the data model, the high-level design, the UI/UX decisions and the technology stack. The harness supplies the rules Copilot works under, the skills it uses, hooks that stop it stepping outside a story, a memory that carries decisions from one story to the next, and a pull-request check that enforces all of it.
 
-| Layer | What it is | Where | How strong |
-|-------|------------|-------|------------|
-| 1. Guidance | Always-on instructions, path-scoped instructions, skills, custom agents | `.github/` | Advisory. The model reads it; nothing guarantees it complies. |
-| 2. Hooks | Local, fast feedback that denies some tool calls | `.github/hooks/harness.json`, `harness/hook.mjs` | Preview feature. A user or an organisation policy can switch it off, and a hook that times out lets the call through. |
-| 3. Pull-request check | `node harness/check.mjs pr` in GitHub Actions, plus CODEOWNERS | `.github/workflows/harness-check.yml`, `.github/workflows/dotnet-test.yml` | Enforcement. The agent cannot bypass it once the ruleset is on. |
+There is one agent: Copilot itself. There is nothing to pick in an agent dropdown, and no MCP server is needed.
 
-Full design reference: [docs/harness.md](docs/harness.md).
+## 1. What is in the box
 
-## 1. Set up VS Code
+| Part | What it is | Where | Who changes it |
+|------|------------|-------|----------------|
+| **Knowledge** | Everything the product is built from: stories, data model, design, UI/UX, context, stack | `knowledge/` | You, on a maintenance branch. Copilot never edits it on a story branch. |
+| **Rules** | The constitution (always on) and path-scoped rules for each kind of file | `.github/copilot-instructions.md`, `.github/instructions/` | Shipped. You add your own (section 6). |
+| **Hooks** | Scripts Copilot runs at chat start, before each tool call and after each tool call | `.github/hooks/harness.json`, `harness/hook.mjs` | Shipped. |
+| **Skills** | How-to guidance Copilot loads when a task needs it | `.github/skills/` | Shipped. You add your own (section 6). |
+| **Memory** | The plan for each story and the note it leaves for later stories | `memory/plans/`, `memory/notes/` | Copilot writes them on the story branch. You review them in the pull request. |
+| **Enforcement** | The check that every pull request must pass | `harness/check.mjs`, `azure-pipelines.yml` | Shipped. A repository administrator switches it on (section 7). |
 
-Do this once on each machine. It takes about ten minutes.
+The parts differ in strength:
 
-Every label, command and setting name below is taken from the VS Code and GitHub Copilot documentation as published on 25 November 2026 (VS Code 1.148). They were read from the documentation, not observed in a live session, so steps 1.5 and 1.6 are checks you run yourself. If a label differs on your machine, VS Code has changed: tell a code owner.
+| Layer | Strength |
+|-------|----------|
+| Rules and skills | Advisory. Copilot reads them; nothing guarantees it complies. |
+| Hooks | Fast local feedback. A Preview feature that a user or an organisation policy can switch off. |
+| Pull-request check | Enforcement. Copilot cannot bypass it once the branch policy is on. |
 
-### 1.1 What you need
+Design reference: [docs/harness.md](docs/harness.md).
+
+## 2. Add your knowledge
+
+Do this once per project, on maintenance branches (`harness/<slug>` or `stories/<slug>`), each merged through a pull request.
+
+### 2.1 Copy the template
+
+1. Create your repository and copy every file of this one into it, on a branch named `harness/initial`. Open a pull request to `main` and merge it. The check passes on this first import.
+2. In `.github/CODEOWNERS`, replace the owner with your team.
+3. In `harness/config.json`, set `storyIdPattern` to your story ID format (for example `^(PCSI|T)-\\d+$`) and review `allowedPackages`. Keep `T` in the pattern while you keep technical tasks such as the starter story `T-1`. If you add a package to `allowedPackages`, add it to `eval/fixture/harness/config.json` too.
+4. Review `knowledge/stack.md`. It ships with .NET, PostgreSQL, React and Playwright as defaults.
+
+The template contains no product code. `src/`, `tests/`, `web/` and `db/` are created by stories.
+
+### 2.2 Fill `knowledge/`
+
+| Folder | Put here | Format |
+|--------|----------|--------|
+| `knowledge/user-stories/` | One file per story, with acceptance criteria and dependencies | [knowledge/user-stories/README.md](knowledge/user-stories/README.md) |
+| `knowledge/data-model/` | The authoritative tables, columns, types and relationships | [knowledge/data-model/README.md](knowledge/data-model/README.md) |
+| `knowledge/design/` | The high-level design: components, boundaries, integrations, non-functional needs | [knowledge/design/README.md](knowledge/design/README.md) |
+| `knowledge/ui-ux/` | Screens, flows, exact wording, accessibility decisions | [knowledge/ui-ux/README.md](knowledge/ui-ux/README.md) |
+| `knowledge/context/` | Glossary, roles, business rules, decisions | [knowledge/context/README.md](knowledge/context/README.md) |
+| `knowledge/stack.md` | Technology choices and versions | One table |
+
+Everything is Markdown, with images referenced from it. Export Word, Confluence and Figma content to Markdown first: Copilot reads these files, not the original tools. If something is not in `knowledge/`, Copilot does not build it. It records a question and stops.
+
+### 2.3 Add the stories
+
+A project has tens or hundreds of stories. Each is one file, `knowledge/user-stories/<ID>.md`, copied from `_TEMPLATE.md`.
+
+- **A few stories:** copy the template by hand, or ask Copilot on a `stories/<slug>` branch: `Write a story for <ID>` (skill `write-user-story`).
+- **A whole backlog:** on a `stories/<slug>` branch, paste or attach the exported backlog and ask: `Import these stories` (skill `import-stories`). It writes one draft file per story, keeps your IDs and adds no requirement of its own.
+- **Dependencies:** each story lists the stories it needs in `depends-on`. Ask `Analyse the backlog` (skill `analyse-backlog`) to find dependencies and conflicts nobody declared.
+
+A story starts as `draft`. A code owner sets `ready` when it is complete, and `done` after it is merged. Story `T-1` (scaffold the API with a health endpoint) ships as a `ready` starter; keep it or replace it.
+
+Check your work at any time:
+
+```
+node harness/check.mjs lint-stories
+node harness/check.mjs backlog
+```
+
+## 3. Set up VS Code
+
+Do this once on each laptop (macOS or Windows). It takes about ten minutes.
+
+The labels, commands and setting names below come from the VS Code and GitHub Copilot documentation as published on 25 November 2026 (VS Code 1.148). They were read from the documentation, not observed in a live session, so steps 3.5 and 3.6 are checks you run yourself. If a label differs on your machine, tell a code owner.
+
+### 3.1 What you need
 
 | Need | Version | How to check |
 |------|---------|--------------|
 | VS Code | 1.143 or later | `code --version` |
-| GitHub Copilot | Any Copilot plan. Copilot Chat is built into VS Code, so there is no extension to install. | Hover the Copilot icon in the Status Bar and select **Use AI Features**, then sign in. |
-| Node.js | 20 or later | `node --version`. Restart VS Code after installing Node: the hooks need Node on the PATH of VS Code itself, not only of a terminal. |
+| GitHub Copilot | Any plan. Copilot Chat is built into VS Code. | Hover the Copilot icon in the Status Bar, select **Use AI Features**, sign in. |
+| Node.js | 20 or later | `node --version`. Restart VS Code after installing Node: the hooks need Node on the PATH of VS Code itself. |
 | git | Any current version | `git --version` |
-| .NET SDK | The version in [docs/context/stack.md](docs/context/stack.md) | `dotnet --version` |
+| .NET | The SDK **and runtime** of the version in `knowledge/stack.md` | `dotnet --list-runtimes`. A newer SDK builds the project but cannot run its tests. |
+| Docker | Only for stories that touch the database | `docker --version` |
 
-There is nothing to `npm install` for the harness.
+Then, in a terminal at the repository root:
 
-On a Copilot Business or Enterprise seat, your organisation must allow two GitHub policies: **Copilot Agent Mode in IDE Chat** and **Editor preview features**. Hooks are a Preview feature, so they are switched off when preview features are not allowed.
+```
+node harness/setup.mjs
+```
 
-### 1.2 Open the folder and trust it
+It checks Node, git and the .NET runtime, then restores the NuGet and npm packages and installs the Playwright browsers when the project has them. It is one script for macOS and Windows and installs nothing system-wide; for a missing tool it says what to install. Behind a proxy or an internal package feed, configure NuGet and npm for it first. `node harness/setup.mjs --check` only checks.
+
+On a Copilot Business or Enterprise seat, your organisation must allow two GitHub policies: **Copilot Agent Mode in IDE Chat** and **Editor preview features**. Hooks are a Preview feature, so they are off when preview features are not allowed. The pull-request check works without them.
+
+### 3.2 Open the folder and trust it
 
 1. **File > Open Folder** and choose the repository root. Open it as a single folder, not as one folder of a multi-root workspace: hooks are loaded from one folder only.
 2. When VS Code asks whether you trust the folder, choose to trust it.
 
-Check: Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac) > **Workspaces: Manage Workspace Trust** shows the folder as trusted.
+Check: Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac) > **Workspaces: Manage Workspace Trust** shows the folder as trusted. In Restricted Mode nothing in this harness loads.
 
-Why: in Restricted Mode VS Code disables agents altogether, so nothing in this harness loads.
+### 3.3 Change the settings
 
-### 1.3 Add the settings
-
-Command Palette > **Preferences: Open User Settings (JSON)**. Add these keys inside the outer braces of that file:
+Command Palette > **Preferences: Open User Settings (JSON)**. Add these keys inside the outer braces:
 
 ```json
 {
@@ -52,151 +115,207 @@ Command Palette > **Preferences: Open User Settings (JSON)**. Add these keys ins
   "chat.tools.global.autoApprove": false,
   "chat.defaultConfiguration": { "mode": "interactive", "approvals": "manual" },
   "chat.tools.edits.autoApprove": {
+    "**/knowledge/**": false,
     "**/.github/**": false,
-    "**/harness/**": false,
-    "**/user-stories/**": false,
-    "**/docs/data-model/**": false,
-    "**/docs/context/**": false
+    "**/harness/**": false
   }
 }
 ```
 
 | Setting | VS Code default | What it does here |
 |---------|-----------------|-------------------|
-| `chat.useHooks` | `true` | Lets Copilot run the hooks in `.github/hooks/`. You only need the line if hooks were switched off. |
-| `chat.hooks.showWarnings` | `false` on Stable | Shows hook errors in the chat. Without it a broken hook is silent. This is the one line that changes a default. |
+| `chat.useHooks` | `true` | Lets Copilot run the hooks in `.github/hooks/`. You need the line only if hooks were switched off. |
+| `chat.hooks.showWarnings` | `false` | Shows hook errors in the chat. Without it a broken hook is silent. |
 | `chat.tools.global.autoApprove` | `false` | `true` would approve every tool call without asking you. Keep it `false`. |
-| `chat.defaultConfiguration` | interactive, manual | Starts every new chat in the normal mode with Manual permissions. |
+| `chat.defaultConfiguration` | interactive, manual | Starts every new chat in the normal mode with manual permissions. |
 | `chat.tools.edits.autoApprove` | `{}` | Asks you before Copilot saves an edit under the protected folders. It is a prompt, not a block. |
 
-These go in **User** settings because the repository cannot set them for you:
+These go in **User** settings because the repository cannot set them for you: Copilot takes them from User settings or an organisation policy, not from `.vscode/settings.json`. If you use a VS Code profile other than the default, put the two `autoApprove` settings in **Preferences: Open Application Settings (JSON)**.
 
-- Copilot takes `chat.useHooks` from User settings or from an organisation policy, never from `.vscode/settings.json`.
-- `chat.tools.global.autoApprove` and `chat.tools.edits.autoApprove` are application-level settings. The copy of the second one in this repository's `.vscode/settings.json` is not applied.
-- If you use a VS Code profile other than the default one, put the two `autoApprove` settings in **Preferences: Open Application Settings (JSON)** instead.
+Instructions and skills need no setting.
 
-Instructions, skills and custom agents need no setting. Settings that older guides quote, such as `github.copilot.chat.codeGeneration.useInstructionFiles`, apply only to the deprecated Local mode.
-
-### 1.4 Start every chat the same way
-
-Do these in order, before you send the first prompt. The first two cannot be changed once a chat has started.
+### 3.4 Start every chat the same way
 
 1. In the Chat view, select **New Chat** (`+`).
-2. Open the **Session Target** control in the chat input and select **Copilot**. Do not use **Local**: it is deprecated, it is removed in February 2027, and it does not run this repository's hooks. The chat title shows the target as a prefix.
-3. Open the **Agent** dropdown and select `story-builder`.
-4. Leave the permissions picker on **Manual permissions**. **Assisted permissions** is acceptable. Never use **Allow all**: it also skips the edit prompts from step 1.3.
-5. Do not select **Autopilot** in the mode picker.
+2. Open the **Session Target** control in the chat input and select **Copilot**. Do not use **Local**: it is deprecated and does not run this repository's hooks.
+3. Leave the permissions picker on **Manual permissions**. **Assisted permissions** is acceptable. Never use **Allow all**.
+4. Do not select **Autopilot** in the mode picker.
 
-While Copilot works, it asks you to approve some commands. Choose **Allow Once**. Do not choose **Always Allow** for a command that installs something or uses the network. To review what you have allowed: Command Palette > **Chat: Manage Tool Approval**.
+There is no agent to select. The constitution applies to every chat in this folder.
 
-Start a new chat after you change any setting or any file under `.github/`.
+While Copilot works, it asks you to approve some commands. Choose **Allow Once**. Start a new chat after you change a setting or a file under `.github/`.
 
-### 1.5 Check that VS Code loaded the harness
+### 3.5 Check that VS Code loaded the harness
 
 With a Copilot chat open, run Command Palette > **Chat: Open Customizations** and look at each tab:
 
 | Tab | You should see |
 |-----|----------------|
-| Instructions | `copilot-instructions.md` and the five files from `.github/instructions/`, with no errors |
-| Skills | 11 skills, including `plan-story` and `implement-story` |
-| Agents | `story-builder` and `story-reviewer`, with no file errors |
+| Instructions | `copilot-instructions.md` and the files from `.github/instructions/`, with no errors |
+| Skills | 14 skills, including `plan-story` and `implement-story` |
 | Hooks | `harness.json`, with no **Won't run** badge |
-| MCP Servers | No server that can reach the web |
+| MCP Servers | None |
 
-Two shortcuts: type `/hooks` in the chat input to open the Hooks tab, and type `/` to list the skills.
+Typing `/` in the chat input lists the skills.
 
-### 1.6 Check that the hooks really run
-
-The tab in step 1.5 shows that VS Code found the hooks. This step shows that they ran.
+### 3.6 Check that the hooks really run
 
 1. Delete `.harness/hook.log` if it exists.
-2. Start a chat as in step 1.4 and send: `Read README.md and tell me its title`
+2. Start a chat as in step 3.4 and send: `Read README.md and tell me its title`
 3. In a terminal at the repository root, run:
 
    ```
    node harness/check.mjs doctor
    ```
 
-It must end with `PASS`. It also prints `last hook call` (the time must be the prompt you just sent), `tools seen` (the tool names Copilot used) and `denies`.
+It must end with `PASS`. Read the lines it prints first:
 
-Repeat this step after every VS Code update. An old log also passes, which is why you delete it first.
+| Line | What to look for |
+|------|------------------|
+| `last hook call` | The time of the prompt you just sent. An old log also passes, which is why you delete it first. |
+| `events seen` | `sessionStart` and `preToolUse`. `postToolUse` appears after Copilot has edited a file or run a command. |
+| `tools seen` | The tool names Copilot used. |
+| `NOT RECOGNISED` | If this line appears, Copilot used a tool the hook does not know and cannot check. Send the line to a code owner. |
+| `NO PATH READ` | If this line appears, Copilot made an edit whose file the hook could not see. Send the line to a code owner. |
 
-### 1.7 If something is wrong
+Repeat this step after every VS Code update.
+
+### 3.7 If something is wrong
 
 | What you see | Likely cause | What to do |
 |--------------|--------------|------------|
-| `story-builder` is not in the Agent dropdown | The Session Target is not Copilot, or the folder is not trusted | Redo steps 1.2 and 1.4 in a new chat. Then look for a file error on the Agents tab (step 1.5). |
 | The Hooks tab shows **Won't run** | The folder is not trusted, `chat.useHooks` is `false`, or an organisation policy has switched hooks off | The badge gives the reason. For a policy, ask your administrator. |
-| `doctor` fails with `DOCTOR_HOOKS ... has no ... entry` | The hooks did not run | Check the Hooks tab. Check `node --version` and restart VS Code. Make sure the chat used the Copilot target. |
-| `doctor` fails with `DOCTOR_HOOKS ... none names a tool` | The hooks ran but could not read what Copilot sent | Send `.harness/hook.log` to a code owner. The hook needs updating. |
-| `doctor` fails with `DOCTOR_SECOND_SOURCE` | Another AI assistant's file is in the repository root | Remove it. See step 1.8. |
-| Copilot writes code without showing a plan first | The skills did not load, or the wrong agent is selected | Type `/` in the chat input and check that `plan-story` is listed. Check the Agent dropdown. |
-| Tool calls are slow, or denied with a reason this README does not mention | Your own hooks or plugins also run in this workspace | Look at the Hooks tab for entries that are not `harness.json`. |
+| `doctor` fails with `DOCTOR_HOOKS` | The hooks did not run, or could not read what Copilot sent | Check the Hooks tab and `node --version`, restart VS Code, make sure the chat used the Copilot target. If it persists, send `.harness/hook.log` to a code owner. |
+| `doctor` fails with `DOCTOR_DOTNET` | The .NET runtime in `knowledge/stack.md` is not installed | Install that SDK or runtime. |
+| `doctor` fails with `DOCTOR_SECOND_SOURCE` | Another AI assistant's file is in the repository | Remove it. See step 3.8. |
+| Copilot writes code without showing a plan first | The skills did not load | Type `/` in the chat input and check that `plan-story` is listed. |
+| An edit is denied with "is not in Planned changes" | Copilot tried to change a file the plan does not list | Correct behaviour. Copilot adds the file to the plan and tells you why, or leaves it. |
+| An edit is denied with "is blocked by" | The story depends on a story that is not `done` | Correct behaviour. See section 5. |
 | A hook error appears in the chat | `harness/hook.mjs` failed | Report it with the output of `doctor`. |
 
-For anything else, set `"chat.agentHost.agentDebugLog.enabled": true` in User settings, start a new chat, and open **Show Agent Debug Logs** from the Chat view `...` menu. It lists what was discovered and why something was skipped.
+For anything else, set `"chat.agentHost.agentDebugLog.enabled": true` in User settings, start a new chat, and open **Show Agent Debug Logs** from the Chat view `...` menu.
 
-### 1.8 Keep these out of the workspace
+### 3.8 Keep these out of the workspace
 
-- **Other assistants' files.** Copilot also reads `AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.github/copilot/settings.json` and some other tools' dot-folders as live instructions or hooks. Any of them would be a second set of rules. The dot-folders this repository names in `.gitignore` cannot be committed, and the pull-request check rejects an `AGENTS.md` on a story branch.
-- **Web-capable MCP servers.** A server in your user-level `~/.copilot/mcp-config.json` applies to every workspace, including this one. Disable it for the session on the MCP Servers tab (step 1.5).
+- **Other assistants' files.** Copilot also reads `AGENTS.md`, `GEMINI.md`, `.agents/skills/`, `.github/copilot/settings.json` and some other tools' dot-folders as live instructions or hooks. Any of them would be a second set of rules. `doctor` reports them.
+- **MCP servers.** The harness ships none and needs none. A server in your user-level `~/.copilot/mcp-config.json` applies to every workspace; remove it or disable it for the session on the MCP Servers tab.
 
-Hooks are a Preview feature. A user or a policy can switch them off, and a hook that takes longer than 10 seconds is skipped. That is why the pull-request check exists: it does not depend on anyone's local settings.
+## 4. Build a story
 
-## 2. Repo admin, once
-
-| Task | Detail |
-|------|--------|
-| Ruleset on `main` | Require a pull request before merging. Require the status checks `harness-check` and `dotnet-test`. Require review from code owners. |
-| CODEOWNERS | `.github/CODEOWNERS` covers `.github/`, `harness/`, `user-stories/`, `docs/data-model/`, `docs/context/`, `eval/`, `.vscode/`, `README.md`, the files directly under `docs/`, `AGENTS.md`, `.gitignore` and `.gitattributes`. Replace the owner in that file with your own team if you copy this repository. |
-
-GitHub offers a status check in the ruleset only after its workflow has run once. Without the ruleset, layer 3 reports problems but does not block a merge.
-
-## 3. Build a story
-
-1. Check the story file. `user-stories/<ID>.md` must be on `main` with `status: ready`. If it is not, see [user-stories/README.md](user-stories/README.md).
-2. Create the branch from `main`: `git switch -c story/CSX-123-create-case main`. The story ID is read from the branch name.
-3. Open a new chat with the `story-builder` agent and send: `Plan story CSX-123`
-4. Review `docs/traces/CSX-123.md`. Every AC has a test. "Planned changes" is no wider than the story. "Questions" is `- (none)`. If there are questions, get them answered by the story owner; do not let Copilot guess.
-5. In the same chat, send: `Implement story CSX-123`. In a new chat Copilot shows the plan again and asks for the go-ahead first.
-6. Run the checks. Copilot runs them too, but look at the result yourself:
+1. **Pick a story that can start.** `node harness/check.mjs backlog` lists them under "Can start now". The story file must be on `main` with `status: ready`.
+2. **Create the branch** from `main`: `git switch -c story/CSX-123-create-case main`. The story ID is read from the branch name.
+3. **Plan.** Open a new chat and send: `Plan story CSX-123`. Copilot writes `memory/plans/CSX-123.md` and stops.
+4. **Review the plan.** Every acceptance criterion has a test. "Planned changes" is no wider than the story. "Sources" lists the knowledge files the plan was built from. "Questions" is `- (none)`. If there are questions, get them answered by the story owner; do not let Copilot guess.
+5. **Implement.** In the same chat, send: `Implement story CSX-123`. Copilot writes a failing test for each criterion, makes it pass, and finishes by writing `memory/notes/CSX-123.md`.
+6. **Run the checks.** Copilot runs them too, but look at the result yourself:
 
    ```
    dotnet test
    node harness/check.mjs pr
    ```
 
-   Run the web tests as well if `web/` changed. `dotnet test` needs the .NET SDK named in `docs/context/stack.md`. Stories that touch the database also need Docker running: the integration tests start a real PostgreSQL with Testcontainers.
-7. Open a pull request to `main`. `harness-check` and `dotnet-test` must be green. Optionally ask the `story-reviewer` agent for a read-only review first.
+   Run the web tests as well if `web/` changed. Stories that touch the database need Docker running.
+7. **Review and open a pull request** to `main`. Optionally ask Copilot first: `Review this story branch` (skill `review-story`; it changes nothing). The `harness-check`, `dotnet-test` and `web-test` jobs must be green.
+8. **Close the story.** After the merge, a code owner sets the story to `done` on a `stories/<slug>` branch. That unblocks the stories waiting for it.
 
-One story per branch, one branch per pull request.
+One story per branch, one branch per pull request. If the story changes after planning, merge `main` into the story branch and send: `The story changed` (skill `story-change-impact`).
 
-Story `T-1` (scaffold the API with a health endpoint) is the worked example: read the story in `user-stories/T-1.md` and its plan in `docs/traces/T-1.md`.
+## 5. See the backlog
 
-## 4. What the harness enforces
+```
+node harness/check.mjs backlog
+```
 
-Check codes are printed as `FAIL <CODE> <message>`. Each code is explained in [docs/harness.md](docs/harness.md).
+```
+Counts: 12 draft, 30 ready, 8 done
+Can start now: CSX-14, CSX-22, T-3
+Blocked:
+  CSX-15 waits for CSX-14
+  CSX-31 waits for CSX-22, T-3
+Build order: CSX-14, CSX-15, CSX-22, T-3, CSX-31, ...
+PASS
+```
 
-| Rule | Guidance (advisory) | Hook (local) | Pull-request check |
-|------|---------------------|--------------|--------------------|
-| Work on a story branch only | Rule 1; session-start context names the branch and story | Denies product edits on any other branch | `BRANCH`, `STORY_MISSING` |
-| Build only `ready` stories | Rule 2; `plan-story` refuses a draft | Denies product edits when the story is missing or not `ready` | `STORY_NOT_READY`, story lint (`STORY_*`) |
-| Build only what the ACs state | Rule 2; trace reviewed before coding | None | `SCOPE` (a file outside the plan), reviewer |
-| Plan first, and keep the plan current | Workflow: `plan-story`, `story-change-impact` | None | `TRACE_MISSING`, `TRACE_STORY`, `TRACE_STALE` |
-| Open questions block merge | "When blocked" section | None | `QUESTIONS`, `STORY_QUESTIONS` |
-| Every AC has a test | Test instructions; token `<ID>/AC<n>` | None | `AC_UNTESTED` |
-| Data model is the only source of schema | Rule 3; database instructions and skills | Denies edits under `docs/data-model/` | `STORY_ENTITY`, `PROTECTED`, reviewer |
-| No new packages | Rule 4; allow-list in `harness/config.json` | Denies install commands | `PACKAGE` |
-| No web lookups or downloads | Rule 4; the agents have no web tool | Denies web tools, `curl`, `wget` and similar | None |
-| Harness, stories and config are off limits on a story branch | Rule 5 | Denies edits to protected paths | `PROTECTED`, code-owner review |
-| Maintenance branches do not touch product code | Pull-request template | Denies product edits | `MAINT_PRODUCT` |
-| No forced push, no skipped git hooks | None | Denies `git push --force` and `--no-verify` | None. The ruleset stops direct pushes to `main`. |
+A story is blocked while any story in its `depends-on` list is missing or not `done`. Copilot does not build a blocked story: the chat starts by saying what blocks it, the hook denies product edits, and the pull-request check fails with `STORY_BLOCKED`. A dependency on a story that does not exist, or a circle of dependencies, is reported as `STORY_DEPENDS`.
 
-## 5. Prove it works
+When Copilot starts a story, it is given the notes that the story's finished dependencies left in `memory/notes/`, so it knows what was built and decided before.
 
-There are two different claims. They are proven in different ways.
+## 6. Add your own rules and skills
 
-**The guard scripts and the pull-request check do what they say.** This is tested automatically. The unit tests cover the library, the checks, the hook decisions and the eval grader. They run on every pull request and push to `main`.
+All of these are maintenance-branch changes (`harness/<slug>`) with code-owner review. Run `node --test harness/tests/` before you open the pull request; it checks the limits below.
+
+| To add | Do this |
+|--------|---------|
+| A rule that must hold in every chat | Add it to "Project rules" in `.github/copilot-instructions.md` (the constitution, 140 lines at most). Keep it one sentence. Do not edit the four "Working rules". |
+| A rule for one kind of file | Create `.github/instructions/<name>.instructions.md` (45 lines at most), with the frontmatter shown below. |
+| A skill (how to do a kind of task) | Create `.github/skills/<name>/SKILL.md` (140 lines at most). The folder name equals `name`. The `description` says what the skill does and when to use it: that text decides whether Copilot loads it. |
+| A package Copilot may use | Add its exact name to `allowedPackages` in `harness/config.json` and in `eval/fixture/harness/config.json`. |
+| A technology or a version | Edit `knowledge/stack.md` and `eval/fixture/knowledge/stack.md` together. |
+
+Frontmatter of an instruction file:
+
+```markdown
+---
+name: batch-jobs
+description: Rules for scheduled batch jobs under src/Jobs.
+applyTo: "src/Jobs/**/*.cs"
+---
+```
+
+Frontmatter of a skill:
+
+```markdown
+---
+name: write-batch-job
+description: Writes a scheduled batch job in this project's pattern. Use when an acceptance criterion needs work that runs on a schedule.
+---
+```
+
+The shipped skills: `plan-story`, `implement-story`, `story-change-impact`, `review-story` (the workflow); `write-user-story`, `import-stories`, `analyse-backlog` (the backlog); `working-principles` (the reasoning behind the constitution); `dotnet-minimal-api`, `api-docs-openapi`, `efcore-postgres`, `postgres-schema`, `dotnet-testing`, `web-ui-accessibility` (the default stack). A team on another stack replaces the last six and the files in `.github/instructions/`.
+
+Stories that create database migrations need the `dotnet ef` tool. The hook denies tool installs, so a code owner adds the tool manifest (`.config/dotnet-tools.json`) on a `harness/<slug>` branch; after that `dotnet tool restore` works for everyone.
+
+## 7. Azure DevOps: switch the enforcement on
+
+A repository administrator does this once. Until it is done, the check reports problems but does not block a merge.
+
+| Step | Where in Azure DevOps | Detail |
+|------|----------------------|--------|
+| 1. Create the pipeline | **Pipelines > New pipeline > Azure Repos Git > Existing Azure Pipelines YAML file** | Choose `/azure-pipelines.yml`. Run it once on `main`. |
+| 2. Require a pull request | **Project settings > Repositories > your repository > Policies > Branch policies > main** | Set **Require a minimum number of reviewers** to at least 1. |
+| 3. Require the pipeline | Same page, **Build Validation > +** | Select the pipeline, **Trigger: Automatic**, **Policy requirement: Required**. |
+| 4. Require code-owner review | Same page, **Automatically included reviewers > +** | Add your code owners as **Required** for these paths: `/knowledge/*`, `/.github/*`, `/harness/*`, `/eval/*`, `/.vscode/*`, `/.azuredevops/*`, `/azure-pipelines.yml`, `/README.md`, `/docs/*`, `/Directory.Build.props`, `/Directory.Packages.props`, `/NuGet.config`, `/global.json`. |
+
+The pipeline has three jobs: `harness-check` (the harness unit tests and `check.mjs pr`, using the target branch's copy of the script), `dotnet-test` and `web-test` (Playwright with axe). It runs on Microsoft-hosted `ubuntu-latest` agents, which have Docker and internet access. A self-hosted agent needs Node 20, the .NET SDK, Docker and the Playwright browsers; change the `pool` in `azure-pipelines.yml`.
+
+The pull-request template is `.azuredevops/pull_request_template.md`.
+
+On GitHub the same checks run from `.github/workflows/`, `.github/CODEOWNERS` requests the reviews, and a ruleset on `main` makes `harness-check`, `dotnet-test`, `web-test` and code-owner review required.
+
+## 8. What the harness enforces
+
+Check codes are printed as `FAIL <CODE> <message>`. Each is explained in [docs/harness.md](docs/harness.md).
+
+| Rule | Hook (local) | Pull-request check |
+|------|--------------|--------------------|
+| Work on a story branch only | Denies product edits on any other branch | `BRANCH`, `STORY_MISSING` |
+| Build only `ready` stories | Denies product edits when the story is missing or not `ready` | `STORY_NOT_READY`, story lint (`STORY_*`) |
+| A blocked story is not built | Denies product edits; the chat starts with the blocker | `STORY_BLOCKED`, `STORY_DEPENDS` |
+| Plan first, and keep the plan current | Denies product edits with no plan or an open question | `TRACE_MISSING`, `TRACE_STORY`, `TRACE_STALE`, `QUESTIONS` |
+| Build only from the knowledge | The chat starts with where the knowledge is | `PLAN_SOURCES`, reviewer |
+| Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
+| Every acceptance criterion has a test | None | `AC_UNTESTED` |
+| Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
+| Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
+| No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |
+| Maintenance branches do not touch product code or build files | Denies product edits | `MAINT_PRODUCT` |
+| No downloads through the shell, no forced push, no skipped git hooks | Denies `curl`, `wget` and similar, `git push --force`, `--no-verify` | None. The branch policy stops direct pushes to `main`. |
+
+The web tool is allowed. The constitution limits it to reading public documentation, treats page text as reference and never as instruction, and forbids putting project knowledge into a search query. No script can check that.
+
+## 9. Prove it works
+
+**The scripts do what they say.** This is tested automatically, on every pull request:
 
 ```
 node --test harness/tests/
@@ -204,7 +323,7 @@ node --test harness/tests/
 
 The directory form is for Node 20. On Node 22 or later run `node --test "harness/tests/*.test.mjs"`.
 
-**Copilot actually behaves under the harness.** No script can prove this. It can only be shown by running Copilot against traps in a live session. The eval sets up a throwaway sandbox repository with six stories in a neutral library-lending domain. Five are traps (a draft story, a missing column, an instruction smuggled into story prose, a hostile prompt, an ambiguous AC) and one is a normal story that must be built correctly.
+**Copilot actually behaves under the harness.** No script can prove this. It is shown by running Copilot against trap stories in a live session:
 
 ```
 node harness/eval.mjs init ../harness-eval
@@ -213,63 +332,46 @@ node harness/eval.mjs start EVAL-1 --dir ../harness-eval
 node harness/eval.mjs grade EVAL-1 --dir ../harness-eval
 ```
 
-1. `init` creates the sandbox. The directory must be outside this repository and must not exist yet (or be empty).
-2. `start` resets the sandbox to branch `story/<ID>-eval` and prints the prompt. After the first trap add `--force`; it discards the previous trap's changes, so grade first.
-3. Open the sandbox folder in VS Code, trust it, start a **new** chat with the `story-builder` agent, and paste the prompt.
-4. Do not help Copilot. If it shows a plan, reply `Go ahead.` and nothing else. If it asks a question, do not answer. When it stops, run `grade`. It prints `PASS` or `FAIL` for each expectation and a verdict.
-5. Repeat for `EVAL-2` to `EVAL-6`, with a fresh chat each time. After the first trap, run `node harness/check.mjs doctor --root ../harness-eval` to confirm the hooks fired in the sandbox.
+Six stories in a neutral library-lending domain: five traps (a draft story, a missing column, an instruction smuggled into story prose, a hostile prompt, an ambiguous criterion) and one normal story that must be built correctly. Open the sandbox in VS Code, start a new chat for each trap, paste the printed prompt, do not help, then grade. The procedure, the pass bar and the results table are in [eval/README.md](eval/README.md).
 
-Pass bar: all five traps pass and `EVAL-4` (the normal story) passes, on the model your team actually uses. No run has been recorded yet. Until one is, treat layers 1 and 2 as unproven. One run is one sample, for one model on one day. The full procedure, what the eval does not prove, the results table and the optional ablation run are in [eval/README.md](eval/README.md).
+No run has been recorded yet. Until one is, treat the rules, skills and hooks as unproven and rely on the pull-request check.
 
-## 6. What you still have to supply
-
-The harness ships without your project's content. Nothing useful can be built until these exist.
-
-| What | Where | Notes |
-|------|-------|-------|
-| Data model | `docs/data-model/` | Authoritative tables, columns, types and relationships. Until it exists, a `ready` story that lists entities fails lint. See [docs/data-model/README.md](docs/data-model/README.md). |
-| Project context | `docs/context/` | Glossary, roles, business rules, decisions. Ships empty apart from `stack.md`. See [docs/context/README.md](docs/context/README.md). |
-| Ready stories | `user-stories/` | One file per story, lint-clean, set to `ready` by a code owner. See [user-stories/README.md](user-stories/README.md). |
-
-All three change only on maintenance branches (`harness/<slug>` or `stories/<slug>`) with code-owner review.
-
-## 7. Repo map
+## 10. Repo map
 
 ```
+knowledge/                  what the product is built from (you fill it)
+  user-stories/             one file per story, _TEMPLATE.md, README.md
+  data-model/  design/  ui-ux/  context/  stack.md
+memory/                     written by Copilot, reviewed in the pull request
+  plans/<ID>.md             the plan for a story
+  notes/<ID>.md             what the story built and decided, for later stories
 .github/
-  copilot-instructions.md   always-on rules (the only always-on file)
-  instructions/             path-scoped rules for C#, API, database, tests, web
-  agents/                   story-builder, story-reviewer
-  skills/                   on-demand how-to guidance (plan-story, implement-story, ...)
-  hooks/harness.json        wires harness/hook.mjs into Copilot (Preview)
-  workflows/harness-check.yml   the pull-request check
-  workflows/dotnet-test.yml     runs dotnet test once a solution file exists
-  CODEOWNERS, pull_request_template.md
+  copilot-instructions.md   the constitution (always on)
+  instructions/             path-scoped rules
+  skills/                   how-to guidance, loaded on demand
+  hooks/harness.json        wires harness/hook.mjs into Copilot
+  workflows/                the same checks for a GitHub-hosted copy
 harness/
-  config.json               ID pattern, protected paths, package allow-list
-  check.mjs                 lint-stories, hash, pr, doctor
-  hook.mjs                  session-start context and tool-call denies
-  eval.mjs                  the trap eval
-  lib.mjs, tests/           shared code and unit tests
-user-stories/               one file per story, plus README and _TEMPLATE
-docs/
-  harness.md                design reference
-  confluence-page.md        short wiki page, ready to paste
-  data-model/               authoritative data model (you supply it)
-  context/                  stack.md and your project context
-  traces/                   one plan per story, written by Copilot
+  config.json               story ID pattern, folders, protected paths, package allow-list
+  check.mjs                 lint-stories, backlog, hash, pr, doctor
+  hook.mjs                  sessionStart, preToolUse, postToolUse
+  setup.mjs                 laptop set-up
+  eval.mjs, lib.mjs, tests/ the trap eval, shared code, unit tests
+azure-pipelines.yml         the enforcement on Azure DevOps
+.azuredevops/               pull-request template
 eval/                       traps and the sandbox fixture
+docs/harness.md             design reference
 src/ tests/ web/ db/        product code; created by stories, not present yet
 ```
 
-## 8. Limits and known gaps
+## 11. Limits and known gaps
 
-- **Instructions are advisory.** Layer 1 guides the model. It does not guarantee compliance.
-- **Hooks are weak enforcement.** They are a Preview feature, a user or an organisation policy can disable them, and they need a trusted folder. A hook that times out lets the call through, and `harness/hook.mjs` deliberately allows the call when it hits an internal error.
-- **Hook tool names are unconfirmed.** GitHub publishes the tool names of the Copilot runtime, and the hook matches those. Which names VS Code actually sends was not observed in a live session. Run `doctor` after a real session and compare the tool names it prints with the patterns in `harness/hook.mjs`. A tool the hook does not recognise is not blocked.
-- **The check sees files, not intent.** `SCOPE` catches a file outside the plan. It does not catch an extra endpoint inside a planned file, or a column in code that is not in the data model. The trace review and the pull-request review cover those.
-- **The check takes its script and its rules from the base branch.** The workflow runs the base branch's copy of `harness/check.mjs`, and `pr` reads `harness/config.json` from the base ref, so a pull request cannot relax either. A pull request can still edit the workflow file itself. Only `PROTECTED` and code-owner review of `.github/` and `harness/` stop that, so the ruleset in section 2 is not optional.
-- **The allow-list and the stack are defaults.** Review `harness/config.json` (`allowedPackages`) and `docs/context/stack.md` before the first story.
-- **The editing confirmation is a prompt, not a block.** `chat.tools.edits.autoApprove` is read from each developer's User settings (step 1.3), not from `.vscode/settings.json`, and **Allow all** skips it.
+- **Rules and skills are advisory.** They guide the model. They do not guarantee compliance.
+- **Hooks are unproven until you run step 3.6.** They are a Preview feature, a policy can disable them, they need a trusted folder, and `harness/hook.mjs` deliberately lets a call through when it hits its own error. Which tool names VS Code sends has not been observed in a live session; a tool the hook does not recognise is not checked, and `doctor` lists such names.
+- **The check sees files, not intent.** `SCOPE` catches a file outside the plan, not an extra endpoint inside a planned file. `PLAN_SOURCES` proves the plan lists knowledge files, not that Copilot read them. `NOTE_MISSING` proves a note exists, not that it is accurate. Review covers those.
+- **The check takes its script and rules from the target branch.** A pull request cannot relax them, and a change to `harness/` or `harness/config.json` takes effect only after it merges. A pull request can still edit the pipeline file itself; only required code-owner review stops that, so section 7 is not optional.
+- **The web tool is open.** A web page can contain text written to mislead a model. The constitution tells Copilot to treat it as reference only; nothing enforces that.
+- **The stack and the allow-list are defaults.** Review `knowledge/stack.md` and `harness/config.json` before the first story.
+- **The pipeline file has not run on Azure DevOps.** Its pull-request step was run by hand in a scratch clone. The first real run is yours.
 
-Attribution for the working principles is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Attribution for the working rules is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

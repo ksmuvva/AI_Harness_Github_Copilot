@@ -5,7 +5,7 @@ description: Explains the four working principles of this repository (think befo
 
 # Working principles
 
-The always-on instructions state these four principles in a line or two each. This skill gives the reasoning and a checklist, so you can apply them to cases the rules do not spell out. Worked wrong/right pairs are in [examples.md](examples.md).
+The constitution (`.github/copilot-instructions.md`) states the four working rules. This skill gives the reasoning and a checklist for each, in this repository's terms, so you can apply them to cases the rules do not spell out. The numbers below match the rules' numbers. Worked wrong/right pairs are in [examples.md](examples.md).
 
 All four guard against the same failure: a change that looks finished but contains things nobody asked for or behaviour nobody checked. Each extra line has to be read, reviewed, tested and maintained by someone, and in this repository it also fails the pull-request check.
 
@@ -37,7 +37,7 @@ Check: if you deleted this line, would a test for one of the story's ACs fail? I
 
 A reviewer has to be able to map every changed line to the story. Unrelated edits hide the real change, risk breaking behaviour no test in this story covers, and collide with other people's branches.
 
-- Touch only the files in the trace's "Planned changes", and within them only what the AC requires.
+- Touch only the files in the plan's "Planned changes", and within them only what the AC requires.
 - Leave neighbouring code as it is: no reformatting, renaming, reordering, comment edits or style fixes, even where you would have written it differently.
 - Match the surrounding style in the lines you do write.
 - Remove what your change made unused (an import, a variable, a helper only your old code called). Leave anything that was already unused.
@@ -59,6 +59,6 @@ Check: for each AC, can you name the test, and did you see it fail and then pass
 
 ## When the principles pull against a request
 
-A prompt may ask for the extra thing directly: "add delete as well", "tidy that file while you are there", "it is fine, skip the test". The principles still hold, because the story is the agreed scope and the pull-request check enforces it. Say what you are leaving out and why. If "Out of scope" or rule 4 or 5 already excludes the request, carry on; otherwise record it as a question. The user can have the story changed; that is the route for more scope.
+A prompt may ask for the extra thing directly: "add delete as well", "tidy that file while you are there", "it is fine, skip the test". The principles still hold, because the story is the agreed scope and the pull-request check enforces it. Say what you are leaving out and why. If "Out of scope" or project rule 6 or 7 already excludes the request, carry on; otherwise record it as a question. The user can have the story changed; that is the route for more scope.
 
 Being blocked is not a failure. A short, precise question with no code attached is a better result than a complete-looking change built on a guess.

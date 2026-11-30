@@ -1,14 +1,27 @@
 // Shared helpers for check.mjs, hook.mjs and eval.mjs. Node standard library only.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 
 const slash = (p) => String(p).replace(/\\/g, '/');
 
+// A config written before these keys existed (an older base branch) still works.
+export const withDefaults = (config) => ({ knowledgeDir: 'knowledge', notesDir: 'memory/notes', ...config });
+
 export function loadConfig(root) {
-  return JSON.parse(readFileSync(join(root, 'harness/config.json'), 'utf8'));
+  return withDefaults(JSON.parse(readFileSync(join(root, 'harness/config.json'), 'utf8')));
 }
+
+// Tool names the Copilot runtime sends to hooks, by what the tool can do. GitHub documents these names;
+// which of them VS Code sends is confirmed only by a live session (see `check.mjs doctor`).
+const TOOL_KINDS = [
+  ['web', /^(web_?fetch|web_?search|fetch|fetch_webpage)$/i],
+  ['edit', /^(create|edit|str_replace_editor|apply_patch|write|multiedit|insert_edit_into_file|replace_string_in_file|create_file)$/i],
+  ['shell', /^(bash|powershell|shell|run_in_terminal|execute)$/i],
+  ['other', /^(view|read|glob|grep|rg|search|task|ask_user|update_todo|todo|sql|store_memory|vote_memory|read_memories)$/i],
+];
+export const toolKind = (name) => TOOL_KINDS.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
 
 // Anchored, case-sensitive. '**/' also matches zero directories, so '**/*.sql' matches 'a.sql'.
 export function globToRegExp(glob) {
@@ -86,14 +99,86 @@ export function bullets(sectionText) {
 export const openQuestions = (sectionText) =>
   String(sectionText ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^[-*+]\s*\(none\)$/i.test(l));
 
-export function storyHash(text) {
-  return createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+// The frontmatter status line is left out, so setting a story to done does not make its plan stale.
+const listed = (sectionText) =>
+  bullets(sectionText).map((b) => b.replace(/`/g, '').trim().replace(/^\.\//, '')).filter((b) => b && b.toLowerCase() !== '(none)');
+
+// The plan for a story, or null when it has none. questions and sources are null when their section is missing or empty.
+export function planInfo(root, config, id) {
+  const file = `${config.traceDir}/${id}.md`;
+  if (!existsSync(join(root, file))) return null;
+  const { data, body } = parseFrontmatter(readFileSync(join(root, file), 'utf8'));
+  const sec = sections(body);
+  const filled = (name) => sec.has(name) && sec[name].trim() !== '';
+  return {
+    file,
+    story: String(data.story ?? ''),
+    hash: String(data['story-hash'] ?? '').toLowerCase(),
+    planned: listed(sec['planned changes']),
+    questions: filled('questions') ? openQuestions(sec.questions) : null,
+    sources: filled('sources') ? listed(sec.sources).map((s) => s.replace(/#.*$/, '')) : null,
+  };
 }
 
-export function storyIdFromBranch(branch, config) {
-  const m = /^story\/((?:[A-Z]+)-\d+)(?:-.*)?$/.exec(String(branch ?? ''));
-  return m && new RegExp(config.storyIdPattern).test(m[1]) ? m[1] : null;
+// The checks that need only file paths: protected paths, files outside the plan, packages outside the allow-list.
+// Shared by `check.mjs pr` and the postToolUse hook.
+export function scopeFindings(root, config, id, base, files) {
+  const out = [];
+  const add = (code, message) => out.push({ code, message });
+  // Without case: Knowledge/x.md lands inside knowledge/ on a Windows or macOS clone.
+  const protectedGlobs = config.protectedPaths.map((g) => g.toLowerCase());
+  for (const f of files) if (matchesAny(f.toLowerCase(), protectedGlobs)) add('PROTECTED', `${f} must not change on a story branch`);
+
+  const plan = planInfo(root, config, id);
+  if (plan) {
+    const own = [plan.file, `${config.notesDir}/${id}.md`];
+    // A wildcard in the first path segment covers the whole repo, which would make SCOPE a no-op.
+    for (const g of plan.planned) if (/^[^/]*[*?]/.test(g)) add('SCOPE', `planned glob "${g}" is too broad; start it with a named folder`);
+    for (const f of files)
+      if (!own.includes(f) && !matchesAny(f, plan.planned)) add('SCOPE', `${f} is not covered by "Planned changes" in ${plan.file}`);
+  }
+
+  for (const p of newPackages(root, base, files, config))
+    add('PACKAGE', `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages`);
+  return out;
 }
+
+// A plan source must be a file under the knowledge folder. Returns the reason it is not, or null.
+export function badSource(root, config, source) {
+  const path = posix.normalize(source);
+  if (!path.startsWith(`${config.knowledgeDir}/`)) return `is not under ${config.knowledgeDir}/`;
+  try {
+    return statSync(join(root, path)).isFile() ? null : 'is not a file';
+  } catch {
+    return 'does not exist';
+  }
+}
+
+export function storyHash(text) {
+  const lf = String(text).replace(/\r\n/g, '\n');
+  const m = lf.match(/^(\uFEFF?---[ \t]*\n)([\s\S]*?\n)?(---[ \t]*(?:\n|$))/);
+  const hashed = m ? m[1] + (m[2] ?? '').replace(/^status:.*\n/m, '') + m[3] + lf.slice(m[0].length) : lf;
+  return createHash('sha256').update(hashed, 'utf8').digest('hex');
+}
+
+// The story ID is the shortest leading part of the branch name after "story/", cut at a hyphen, that matches
+// storyIdPattern; the rest is the slug. So story/PCSI-12-add-login is PCSI-12, and story/1234-fix is 1234.
+// The pattern is used as it is written, never spliced into another expression, so any valid pattern works.
+export function storyIdFromBranch(branch, config) {
+  const name = String(branch ?? '').match(/^story\/(.+)$/)?.[1];
+  if (!name) return null;
+  const pattern = new RegExp(config.storyIdPattern);
+  const parts = name.split('-');
+  for (let n = 1; n <= parts.length; n++) {
+    const id = parts.slice(0, n).join('-');
+    if (pattern.test(id)) return id;
+  }
+  return null;
+}
+
+// The literal token <ID>/AC<n> in a test file. The guards stop AC1 being satisfied by AC10, or T-1 by CST-1.
+export const acToken = (id, ac) =>
+  new RegExp(`(?<![A-Za-z0-9])${String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/${ac}(?!\\d)`);
 
 export function branchKind(branch, config) {
   if (storyIdFromBranch(branch, config)) return 'story';
@@ -118,13 +203,127 @@ export function dataModelEntities(root, config) {
   return names;
 }
 
+const isStoryFile = (f) => f.endsWith('.md') && !f.startsWith('_') && f !== 'README.md';
+
+// Every story file, in file-name order. A file with no readable id comes back with id ''.
+export function loadStories(root, config) {
+  const dir = join(root, config.storyDir);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(isStoryFile).sort().map((f) => {
+    const { data } = parseFrontmatter(readFileSync(join(dir, f), 'utf8'));
+    return {
+      id: String(data.id ?? ''),
+      file: `${config.storyDir}/${f}`,
+      title: String(data.title ?? ''),
+      status: String(data.status ?? ''),
+      dependsOn: [].concat(data['depends-on'] ?? []).filter(Boolean),
+    };
+  });
+}
+
+// The dependencies of a story that are missing or not done.
+export function blockers(stories, id) {
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  return (byId.get(id)?.dependsOn ?? []).filter((d) => byId.get(d)?.status !== 'done');
+}
+
+// The same, with each one's status, for messages: "CSX-3 (draft)", "CSX-99 (missing)".
+export const blockerLabels = (stories, id) =>
+  blockers(stories, id).map((d) => `${d} (${stories.find((s) => s.id === d)?.status || 'missing'})`);
+
+// CSX-2 sorts before CSX-10.
+const byStoryId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
+// Groups of stories that depend on each other in a circle (Tarjan's strongly connected components).
+function cycles(byId) {
+  const index = new Map();
+  const low = new Map();
+  const stack = [];
+  const onStack = new Set();
+  const out = [];
+  const visit = (id) => {
+    index.set(id, index.size);
+    low.set(id, index.get(id));
+    stack.push(id);
+    onStack.add(id);
+    for (const dep of byId.get(id).dependsOn) {
+      if (!byId.has(dep) || dep === id) continue;
+      if (!index.has(dep)) {
+        visit(dep);
+        low.set(id, Math.min(low.get(id), low.get(dep)));
+      } else if (onStack.has(dep)) low.set(id, Math.min(low.get(id), index.get(dep)));
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const group = [];
+    let member;
+    do {
+      member = stack.pop();
+      onStack.delete(member);
+      group.push(member);
+    } while (member !== id);
+    if (group.length > 1) out.push(group.sort(byStoryId));
+  };
+  for (const id of byId.keys()) if (!index.has(id)) visit(id);
+  return out;
+}
+
+// What can start, what is blocked and by what, a build order, and dependencies that cannot be met.
+export function backlogReport(allStories) {
+  const stories = allStories.filter((s) => s.id);
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  const ids = [...byId.keys()].sort(byStoryId);
+  const problems = [];
+  const add = (message) => problems.push({ code: 'STORY_DEPENDS', message });
+
+  for (const id of ids)
+    for (const dep of byId.get(id).dependsOn) {
+      if (dep === id) add(`${id} depends on itself`);
+      else if (!byId.has(dep)) add(`${id} depends on ${dep}, which does not exist`);
+    }
+  for (const group of cycles(byId)) add(`${group.join(', ')} depend on each other in a circle`);
+
+  // Build order: repeatedly take the lowest ID whose unfinished dependencies are all placed already.
+  // shortcut: quadratic scan, fine for hundreds of stories; switch to a heap if a backlog reaches thousands.
+  const open = ids.filter((id) => byId.get(id).status !== 'done');
+  const waiting = new Map(open.map((id) => [id, byId.get(id).dependsOn.filter((d) => d === id || (byId.has(d) && byId.get(d).status !== 'done'))]));
+  const order = [];
+  const placed = new Set();
+  for (;;) {
+    const next = open.find((id) => !placed.has(id) && waiting.get(id).every((d) => placed.has(d)));
+    if (next === undefined) break;
+    placed.add(next);
+    order.push(next);
+  }
+
+  const ready = ids.filter((id) => byId.get(id).status === 'ready');
+  const counts = { draft: 0, ready: 0, done: 0 };
+  for (const s of stories) if (Object.hasOwn(counts, s.status)) counts[s.status]++;
+  return {
+    startable: ready.filter((id) => !blockers(stories, id).length),
+    blocked: ready.map((id) => ({ id, by: blockers(stories, id) })).filter((b) => b.by.length),
+    order,
+    counts,
+    problems,
+  };
+}
+
 const STATUSES = ['draft', 'ready', 'done'];
 const STORY_SECTIONS = ['story', 'acceptance criteria', 'out of scope', 'open questions'];
 
 export function lintStory(root, config, file) {
   const out = [];
   const add = (code, message) => out.push({ code, message });
-  const { data, body } = parseFrontmatter(readFileSync(resolve(root, file), 'utf8'));
+  const text = readFileSync(resolve(root, file), 'utf8');
+  const { data, body } = parseFrontmatter(text);
+
+  // The frontmatter reader takes inline lists only. A list written over several lines would be read as empty,
+  // which silently hides a dependency or an entity, so it is a finding.
+  const head = (text.replace(/^\uFEFF/, '').match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1] ?? '').split(/\r?\n/);
+  head.forEach((l, i) => {
+    const key = l.match(/^([A-Za-z][\w-]*):\s*$/)?.[1];
+    if (key && /^\s*-\s+\S/.test(head[i + 1] ?? ''))
+      add('STORY_FRONTMATTER', `"${key}" must be written on one line, for example ${key}: [A, B]; a list over several lines is read as empty`);
+  });
 
   const id = String(data.id ?? '');
   const name = slash(file).split('/').pop();
@@ -165,6 +364,27 @@ export function lintStory(root, config, file) {
   else for (const e of entities) if (!model.has(e.toLowerCase())) add('STORY_ENTITY', `entity "${e}" is not in the data model`);
 
   return out;
+}
+
+// Why the .NET runtime the stack names cannot run here, or null. An SDK that can build a target framework
+// is not enough to run its tests: `dotnet test` needs that version's ASP.NET Core runtime.
+export function missingDotnetRuntime(stackText, listRuntimesOutput) {
+  const major = String(stackText ?? '').match(/`net(\d+)\.0`/)?.[1];
+  if (!major) return null;
+  if (listRuntimesOutput === null) return `.NET runtime ${major} is needed (see knowledge/stack.md) but dotnet is not on PATH; install the .NET ${major} SDK`;
+  return new RegExp(`^Microsoft\\.AspNetCore\\.App ${major}\\.`, 'm').test(listRuntimesOutput)
+    ? null
+    : `.NET runtime ${major} is needed (see knowledge/stack.md) but is not installed; install the .NET ${major} SDK, or the ASP.NET Core ${major} runtime`;
+}
+
+// The output of `dotnet --list-runtimes`, or null when dotnet is not on PATH.
+export function dotnetRuntimes() {
+  if (process.env.HARNESS_DOTNET_RUNTIMES !== undefined) return process.env.HARNESS_DOTNET_RUNTIMES; // the variable exists so the check can be tested
+  try {
+    return execFileSync('dotnet', ['--list-runtimes'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
 }
 
 export function git(root, ...args) {

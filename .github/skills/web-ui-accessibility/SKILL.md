@@ -4,7 +4,7 @@ description: Builds a React form or screen for one acceptance criterion so that 
 ---
 # Build and test an accessible screen for one acceptance criterion
 
-Versions are in `docs/context/stack.md`. Rules are in `.github/instructions/web.instructions.md`. Build only what the AC states: its fields, its button, its messages. The fields a screen shows or collects come from the API, and the API's fields come from `docs/data-model/`. The data model wins; if the AC needs a field the API or model does not have, that is a question for the trace, not something to add.
+Versions are in `knowledge/stack.md`. Rules are in `.github/instructions/web.instructions.md`. Build only what the AC states: its fields, its button, its messages. The fields a screen shows or collects come from the API, and the API's fields come from `knowledge/data-model/`. The data model wins; if the AC needs a field the API or model does not have, that is a question for the plan, not something to add.
 
 ## 1. Read the AC
 
@@ -36,6 +36,8 @@ test('CSX-123/AC2 shows an error when the title is missing', async ({ page }) =>
 });
 ```
 
+- `page.goto('/books/new')` needs `web/playwright.config.ts` with a `baseURL` and a `webServer` entry that starts the Vite dev server. If the project has none, the first UI story's plan includes that file; keep it to those two settings and `testDir`.
+- If the browsers are not installed (Playwright says "Executable doesn't exist"), stop and tell the user to run `node harness/setup.mjs`. Do not download them yourself.
 - Run the axe check in the state the AC describes (here, with the error showing), not only on first load.
 - Never disable an axe rule or exclude a region to get a pass. Fix the markup, or record a question if the violation comes from something outside the story.
 - If a locator by role or label cannot find the element, the element is missing its accessible name. Fix the component, not the locator.
@@ -120,7 +122,7 @@ Check by reading the code and the running page:
 - Contrast: text 4.5:1, large text and control boundaries 3:1. Use the existing styles; do not add a styling library.
 - Pointer targets at least 24 by 24 CSS pixels.
 - Nothing conveyed by colour alone: an error has text, not just a red border.
-- The page has one `<h1>` and a meaningful `<title>`.
+- The page has one `<h1>`, a meaningful `<title>` and `lang` on `<html>`; images have `alt`.
 - The layout works at 320 CSS pixels wide without sideways scrolling.
 - Run the web tests with the project's script (for example `npm test` in `web/`), or one AC with `npx playwright test -g "CSX-123/AC2"`. Report the real result.
 

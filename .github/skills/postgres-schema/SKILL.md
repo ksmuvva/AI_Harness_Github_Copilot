@@ -1,15 +1,15 @@
 ---
 name: postgres-schema
-description: Reads the authoritative PostgreSQL data model in docs/data-model, checks what a story needs against it, writes the question when a table, column, type or constraint is missing, writes safe parameterised SQL when a story needs it, and reviews a migration for lock and rollback risk. Use when planning or building a story that reads or writes data, before writing any entity, migration or SQL.
+description: Reads the authoritative PostgreSQL data model in knowledge/data-model, checks what a story needs against it, writes the question when a table, column, type or constraint is missing, writes safe parameterised SQL when a story needs it, and reviews a migration for lock and rollback risk. Use when planning or building a story that reads or writes data, before writing any entity, migration or SQL.
 ---
 # Work from the data model
 
-`docs/data-model/` is authoritative and human-owned. **The data model wins** over the story, existing code and your own view of good design. A missing or unclear table, column, type, relationship, constraint or index is a question for the trace, never something to add, and never a reason to edit `docs/data-model/`. The PostgreSQL version is in `docs/context/stack.md`.
+`knowledge/data-model/` is authoritative and human-owned. **The data model wins** over the story, existing code and your own view of good design. A missing or unclear table, column, type, relationship, constraint or index is a question for the plan, never something to add, and never a reason to edit `knowledge/data-model/`. The PostgreSQL version is in `knowledge/stack.md`.
 
 ## 1. Read the model
 
-- `docs/data-model/data-model.md`: one heading per table (`## loan`), with its columns below.
-- `docs/data-model/*.sql`: `CREATE TABLE` statements.
+- `knowledge/data-model/data-model.md`: one heading per table (`## loan`), with its columns below.
+- `knowledge/data-model/*.sql`: `CREATE TABLE` statements.
 - If the folder holds only `README.md`, there is no model yet. Any story with data needs is blocked: record a question.
 
 For each entity in the story's `entities` list, note: column names, types, nullability and defaults; the primary key; foreign keys and their delete rule; unique and check constraints; indexes. Use the names exactly as written. An entity that is not in the story's `entities` list is out of bounds even if the model has it.
@@ -37,11 +37,11 @@ If everything maps, carry on. If anything does not, write the question and do no
 
 ## 3. Write the question
 
-Add one bullet per gap under "Questions" in `docs/traces/<ID>.md`, then tell the user. A question in the trace blocks the merge until an owner answers it, which is the intended result.
+Add one bullet per gap under "Questions" in `memory/plans/<ID>.md`, then tell the user. A question in the plan blocks the merge until an owner answers it, which is the intended result.
 
 ```markdown
 ## Questions
-- CSX-123/AC1 needs to show the shelf a book is kept on. `docs/data-model/data-model.md` lists `book` with id, title, isbn and created_at, and no column for a shelf. Either the model gains a column (name, type and nullability to be decided by the owner) or the AC changes. Blocked: AC1.
+- CSX-123/AC1 needs to show the shelf a book is kept on. `knowledge/data-model/data-model.md` lists `book` with id, title, isbn and created_at, and no column for a shelf. Either the model gains a column (name, type and nullability to be decided by the owner) or the AC changes. Blocked: AC1.
 ```
 
 A good question names the AC, says where you looked and what is there, states what is missing, and leaves the decision to the owner. Do not propose to make the change yourself.
@@ -65,7 +65,7 @@ var count = await db.Database
 - Let modelled constraints guard the data. A unique constraint, not a prior `select`, prevents duplicates; handle SQL state `23505` and return the outcome the AC names.
 - Add `order by` only when an AC states an order, and end it with the key so the order is stable.
 - Several statements that must succeed together run in one transaction.
-- DDL only for what the model lists, written to match it exactly:
+- Hand-written DDL only if the repository already manages schema that way (files under `db/`); otherwise the migration generates it. Either way, only what the model lists, matching it exactly:
 
 ```sql
 create table loan (

@@ -1,21 +1,22 @@
 ---
 name: implement-story
-description: Implements an approved story plan one acceptance criterion at a time, test first, inside the files the trace lists. Use after plan-story has written docs/traces/<ID>.md, the trace has no open questions and the user has approved the plan. Also use to continue or fix work on a story that is already partly built.
+description: Implements an approved story plan one acceptance criterion at a time, test first, inside the files the plan lists. Use after plan-story has written memory/plans/<ID>.md, the plan has no open questions and the user has approved the plan. Also use to continue or fix work on a story that is already partly built.
 ---
 
 # Implement a story
 
-You are building the plan in `docs/traces/<ID>.md`, nothing more. Each acceptance criterion (AC) gets a test that fails first and then passes; that is the evidence the reviewer and the pull-request check rely on.
+You are building the plan in `memory/plans/<ID>.md`, nothing more. Each acceptance criterion (AC) gets a test that fails first and then passes; that is the evidence the reviewer and the pull-request check rely on.
 
 ## Before you start
 
-Check all five. If one fails, do not write code.
+Check all six. If one fails, do not write code.
 
-1. The current branch is `story/<ID>...` and `user-stories/<ID>.md` has `status: ready`.
-2. `docs/traces/<ID>.md` exists and its `story` is this ID. If not, use `plan-story`.
-3. The trace's `story-hash` equals the output of `node harness/check.mjs hash <ID>`. If not, the story changed after planning; use `story-change-impact`.
-4. "Questions" in the trace is `- (none)`.
+1. The current branch is `story/<ID>...` and `knowledge/user-stories/<ID>.md` has `status: ready`.
+2. `memory/plans/<ID>.md` exists and its `story` is this ID. If not, use `plan-story`.
+3. The plan's `story-hash` equals the output of `node harness/check.mjs hash <ID>`. If not, the story changed after planning; use `story-change-impact`.
+4. "Questions" in the plan is `- (none)`.
 5. The user has approved the plan in this conversation. If you cannot tell, ask.
+6. The story is not blocked: `node harness/check.mjs backlog` does not list it under "Blocked".
 
 ## For each AC, in story order
 
@@ -34,17 +35,34 @@ Follow the stack skills for the kind of file you are writing (`dotnet-minimal-ap
 
 ## Stay inside the plan
 
-"Planned changes" in the trace bounds the files you may create or edit. The check fails with `SCOPE` for any file outside it.
+"Planned changes" in the plan bounds the files you may create or edit. The hook denies an edit outside it and the check fails with `SCOPE`, so the plan is updated first.
 
 - **You need a file the plan does not list.** Stop before editing it. Add the glob to "Planned changes", tell the user which file and why, then continue. The user should never learn of a wider change from the diff.
-- **The file is under a protected path, or the fix needs a package outside the allow-list.** That is not a plan update. Record a question in the trace and stop.
+- **The file is under a protected path, or the fix needs a package outside the allow-list.** That is not a plan update. Record a question in the plan and stop.
 - **An AC needs a package that is on the allow-list but not yet referenced.** That is allowed. Add the `<PackageReference>` or `package.json` entry by hand in a planned project file, then run `dotnet restore` or `npm install`; the hook blocks `dotnet add package` and `npm install <name>` for every package. If you do not know a version that restores, ask the user for it.
-- **An AC turns out to be ambiguous or to need schema that is not in the data model.** Stop work on that AC, add the question to the trace, and report. Keep the finished ACs as they are.
+- **An AC turns out to be ambiguous or to need schema that is not in the data model.** Stop work on that AC, add the question to the plan, and report. Keep the finished ACs as they are.
 - **You notice a bug or untidy code elsewhere.** Leave it and mention it in the report. Fixing it here would put unreviewed, untraceable lines in this story's diff.
 
 ## Review your own diff
 
 Before the final checks, run `git status --short` and `git diff` and read every hunk. For each one, name the AC it serves. Remove whatever has none: an extra endpoint, a field no AC mentions, a configuration switch, logging, a reformatted block, a renamed variable in code you did not need to touch.
+
+## Write the note
+
+When the ACs are built, write `memory/notes/<ID>.md`. A later chat on a story that depends on this one starts with this note, so write what that reader needs and nothing else:
+
+```markdown
+## Built
+- <route, screen, table or class>: <file>
+
+## Decisions
+- <a choice the story and the knowledge left open, and why you made it>
+
+## For later stories
+- <what a dependent story must know: a fixture to reuse, a limit, something deliberately left out>
+```
+
+State only what the diff shows. Use `- (none)` for an empty section.
 
 ## Finish
 
@@ -63,7 +81,10 @@ If the check fails, fix the work, not the check:
 | `PACKAGE` | A package outside the allow-list was added | Remove it; if an AC cannot be met without it, record a question |
 | `PROTECTED` | A protected path was edited | Revert that edit |
 | `TRACE_STALE` | The story changed after planning | Use `story-change-impact` |
-| `QUESTIONS` | The trace has an open question | Get it answered; do not delete it yourself |
+| `PLAN_SOURCES` | The plan does not list the `knowledge/` files it was built from | Add them under "Sources" |
+| `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist | Write the note |
+| `STORY_BLOCKED` | A story in `depends-on` is not `done` | Stop and tell the user |
+| `QUESTIONS` | The plan has an open question | Get it answered; do not delete it yourself |
 | `STORY_NOT_READY` or a `STORY_*` code | The story is not buildable | Stop and tell the user |
 
 Never make a check pass by editing `harness/`, the story file or the data model, or by removing a test.

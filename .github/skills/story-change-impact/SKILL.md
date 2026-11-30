@@ -1,11 +1,11 @@
 ---
 name: story-change-impact
-description: Works out what a changed user story means for a plan and code that already exist, then updates the trace and changes only what the changed acceptance criteria require. Use when node harness/check.mjs pr reports TRACE_STALE, when the trace hash no longer matches the story, or when the user says the story was edited after planning or after implementation started.
+description: Works out what a changed user story means for a plan and code that already exist, then updates the plan and changes only what the changed acceptance criteria require. Use when node harness/check.mjs pr reports TRACE_STALE, when the plan hash no longer matches the story, or when the user says the story was edited after planning or after implementation started.
 ---
 
 # Handle a story that changed
 
-The trace records a hash of the story as it was when you planned. When the story file changes, the plan and possibly the code no longer match the specification. The aim here is the smallest set of edits that brings them back in line: touch what the changed acceptance criteria (ACs) require, and leave the rest alone.
+The plan records a hash of the story as it was when you planned. When the story file changes, the plan and possibly the code no longer match the specification. The aim here is the smallest set of edits that brings them back in line: touch what the changed acceptance criteria (ACs) require, and leave the rest alone.
 
 Do not update the hash on its own to silence `TRACE_STALE`. The hash exists so that a changed story is re-read, not waved through.
 
@@ -13,7 +13,7 @@ You never edit the story file. It changes on a maintenance branch and reaches th
 
 ## 1. Confirm there is a change
 
-Run `node harness/check.mjs hash <ID>` and compare it with `story-hash` in `docs/traces/<ID>.md`. If they match, the story did not change; say so and stop. A question answered by a data-model, context or allow-list change is handled in `plan-story`, "When a question is answered".
+Run `node harness/check.mjs hash <ID>` and compare it with `story-hash` in `memory/plans/<ID>.md`. If they match, the story did not change; say so and stop. A question answered by a data-model, context or allow-list change is handled in `plan-story`, "When a question is answered".
 
 Then run the gate from `plan-story`: the story must still be `ready` and pass `node harness/check.mjs lint-stories`. If it is now `draft`, stop and tell the user; change nothing.
 
@@ -21,10 +21,10 @@ Then run the gate from `plan-story`: the story must still be `ready` and pass `n
 
 Get the story text the plan was written against:
 
-1. `git log -1 --format=%H -- docs/traces/<ID>.md` gives the commit that last recorded the trace.
-2. `git diff <that commit> -- user-stories/<ID>.md` shows the story edits since then.
+1. `git log -1 --format=%H -- memory/plans/<ID>.md` gives the commit that last recorded the plan.
+2. `git diff <that commit> -- knowledge/user-stories/<ID>.md` shows the story edits since then.
 
-If the trace was never committed, or the diff is empty, there is no old text to compare. In that case compare by AC id (the story's ACs against the rows of the trace's "Plan" table), treat every AC that still exists as possibly reworded, and re-read each test against the current AC text. Tell the user the comparison was made this way.
+If the plan was never committed, or the diff is empty, there is no old text to compare. In that case compare by AC id (the story's ACs against the rows of the plan's "Plan" table), treat every AC that still exists as possibly reworded, and re-read each test against the current AC text. Tell the user the comparison was made this way.
 
 Compare the whole file, not only the ACs: `entities`, "Out of scope" and "Open questions" can change what is allowed.
 
@@ -38,7 +38,7 @@ Compare the whole file, not only the ACs: `entities`, "Out of scope" and "Open q
 | "Out of scope" grew | Something may have been built that is now excluded. Check. |
 | "Out of scope" shrank | Nothing to build unless an AC asks for it. |
 | `entities` changed | Re-check every table and column you use against the data model. |
-| Wording only (title, story sentence, typo) | No code change. The trace still needs the new hash. |
+| Wording only (title, story sentence, typo) | No code change. The plan still needs the new hash. |
 
 AC ids are not renumbered once a story is `ready`. If ids appear to have shifted, stop and ask; guessing which AC is which would attach tests to the wrong criteria.
 
@@ -52,9 +52,9 @@ For each added, changed or removed AC, list:
 
 Apply the question rules from `plan-story` to the new and changed ACs. A changed AC that is now ambiguous, or that needs schema missing from the data model, is a question, and a question stops the work here just as it does in planning.
 
-## 5. Update the trace first
+## 5. Update the plan first
 
-Rewrite `docs/traces/<ID>.md`:
+Rewrite `memory/plans/<ID>.md`:
 
 - `story-hash`: the new value from step 1;
 - "Plan": add rows for new ACs, correct rows for changed ACs, delete rows for removed ACs;

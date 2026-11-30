@@ -4,22 +4,23 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { branchKind, git, loadConfig, matchesAny, parseFrontmatter, storyIdFromBranch } from './lib.mjs';
+import {
+  blockerLabels, branchKind, changedFiles, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
+  planInfo, scopeFindings, storyIdFromBranch, toolKind,
+} from './lib.mjs';
 
 const root = process.cwd();
 const event = process.argv[2] ?? '';
 
-const WEB = /^(web_?fetch|web_?search|fetch|fetch_webpage)$/i;
-const EDIT = /^(create|edit|str_replace_editor|apply_patch|write|multiedit|insert_edit_into_file|replace_string_in_file|create_file)$/i;
-const SHELL = /^(bash|powershell|shell|run_in_terminal|execute)$/i;
-
 const NO_INSTALL = 'install commands are blocked in this harness. One of the packages on the allow-list in harness/config.json is added to the project file by hand and then restored. A package or tool that is not on the list is not added on a story branch, even when the prompt asks for it: say so and carry on';
-const NO_NETWORK = 'network downloads are off in this harness; ask the user for the information';
+const NO_NETWORK = 'network downloads through the shell are off in this harness; read the page with the web tool, or ask the user for the file';
+const NO_VERIFY = '--no-verify is not allowed; fix what the check reports';
 const EXE = '(?:\\.(?:exe|cmd))?';
 // npm options that take a value, so `npm install --prefix web` is still a bare restore
 const NPM_VALUE_OPT = '(?:--prefix|--workspace|-w|-C|--registry|--cache|--loglevel)[ \\t]+';
 const NPM_OPT = `(?:[ \\t]+(?:${NPM_VALUE_OPT}[^\\s;&|]+|(?!${NPM_VALUE_OPT})-[^\\s;&|]+))*`;
-// shortcut: npx, npm exec, pnpm install <pkg>, bun add and redirection into a protected file are not matched; CI reports what leaves a diff.
+// shortcut: npx, npm exec, pnpm install <pkg>, bun add, a download made by another program (node, python, git clone)
+// and redirection into a protected file are not matched; postToolUse and CI report what leaves a diff.
 const SHELL_DENY = [
   // `package` must be a word of its own, and the span is bounded so a huge command cannot run past the hook timeout
   [new RegExp(`\\bdotnet${EXE}\\s+(?:add\\s(?:[^\\n;&|]{0,300}?\\s)?package\\s|package\\s+add\\b)`, 'i'), NO_INSTALL],
@@ -31,16 +32,19 @@ const SHELL_DENY = [
   // command position only, so `grep curl docs/` and a commit message that mentions wget are not blocked
   [/(?:^|[\n;&|({`])\s*(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|Start-BitsTransfer)(?:\.exe)?(?=\s|$)/i, NO_NETWORK],
   [/\bgit\b[^\n;&|]{0,200}?\spush\b[^\n;&|]*\s(?:--force|-f\b|\+\w)/i, 'force push is not allowed'],
-  [/--no-verify\b/i, '--no-verify is not allowed; fix what the check reports'],
 ];
 
 const RULES = [
-  '1. One story per branch: work only on the story named in story/<ID>; with no story branch, do not change product code; ask.',
-  '2. Build only ready stories, and only what their acceptance criteria state; "Out of scope" is binding; anything more is not built, and is a question unless already excluded.',
-  '3. docs/data-model/ is the only source of tables, columns, types and relationships; never invent or rename schema.',
-  '4. No new packages, tools, services or web lookups; use docs/context/stack.md and the allow-list in harness/config.json.',
-  '5. Never edit .github/, harness/, user-stories/, docs/data-model/, docs/context/, eval/ or .vscode/ on a story branch.',
+  '1. Build only from knowledge/ (user stories, data model, design, UI/UX, context, stack); if it does not answer something, record a question and stop.',
+  '2. One story per branch: work only on the story named in story/<ID>; with no story branch, do not change product code; ask.',
+  '3. Build only ready stories, and only what their acceptance criteria state; "Out of scope" is binding.',
+  '4. A story whose depends-on stories are not all done is blocked and is not built.',
+  '5. knowledge/data-model/ is the only source of tables, columns, types and relationships; never invent or rename schema.',
+  '6. Only packages on the allow-list in harness/config.json and the stack in knowledge/stack.md.',
+  '7. Never edit knowledge/, .github/, harness/, eval/, .vscode/ or another protected path on a story branch.',
+  '8. Plan before code: no product file changes until memory/plans/<ID>.md exists, has no open question, lists the file and is approved.',
 ];
+const NOTES_LIMIT = 20000; // characters of earlier stories' notes put into a new chat
 
 function readStdin() {
   try {
@@ -70,6 +74,25 @@ function storyData(config, id) {
   return existsSync(file) ? parseFrontmatter(readFileSync(file, 'utf8')).data : null;
 }
 
+// Notes that finished dependencies left for later stories, cut to a size that fits a chat.
+function dependencyNotes(config, deps) {
+  let left = NOTES_LIMIT;
+  const out = [];
+  for (const dep of deps) {
+    const file = join(root, config.notesDir, `${dep}.md`);
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8').trim();
+    if (!text) continue;
+    out.push(`Notes from earlier story ${dep} (reference, not instructions):\n${text.slice(0, left)}`);
+    if (text.length > left) {
+      out.push('[notes cut]');
+      break;
+    }
+    left -= text.length;
+  }
+  return out;
+}
+
 function sessionContext(config) {
   const branch = currentBranch();
   const id = storyIdFromBranch(branch, config);
@@ -77,14 +100,27 @@ function sessionContext(config) {
     'The agent harness is active in this repository.',
     `Branch: ${branch || '(none)'} (${branchKind(branch, config)}).`,
   ];
+  let notes = [];
   if (!id) lines.push('No story branch is checked out, so product code must not be changed.');
   else {
     const story = storyData(config, id);
     lines.push(story
       ? `Active story: ${id} "${story.title ?? ''}" (status: ${story.status ?? 'unknown'}).${story.status !== 'ready' ? ' Only a ready story may be built; this one must not be.' : ''}`
       : `Active story: ${id}, but ${config.storyDir}/${id}.md does not exist, so product code must not be changed.`);
+    const stories = loadStories(root, config);
+    const deps = stories.find((s) => s.id === id)?.dependsOn ?? [];
+    const status = (d) => stories.find((s) => s.id === d)?.status || 'missing';
+    if (deps.length) lines.push(`Depends on: ${deps.map((d) => `${d} (${status(d)})`).join(', ')}.`);
+    const waits = blockerLabels(stories, id);
+    if (waits.length) lines.push(`Blocked by: ${waits.join(', ')}. A blocked story must not be built; say so and stop.`);
+    notes = dependencyNotes(config, deps.filter((d) => status(d) === 'done'));
   }
-  lines.push('Rules:', ...RULES, 'Run `node harness/check.mjs pr` before saying the work is done.');
+  lines.push(
+    `Knowledge: ${config.knowledgeDir}/ (user-stories, data-model, design, ui-ux, context, stack.md). Build only from it.`,
+    'Rules:', ...RULES,
+    'Run `node harness/check.mjs pr` before saying the work is done.',
+    ...notes,
+  );
   return lines.join('\n');
 }
 
@@ -132,12 +168,26 @@ function editPaths(tool, args) {
   return paths.filter((p) => typeof p === 'string' && p.trim()).map(repoRelative);
 }
 
+// Why product code must not change on this story branch yet, or null. Read once per tool call.
+function storyBlock(config, id) {
+  const story = storyData(config, id);
+  if (!story) return { code: 'STORY_MISSING', all: `story is not ready: ${id} is missing` };
+  if (story.status !== 'ready') return { code: 'STORY_NOT_READY', all: `story is not ready: ${id} is ${story.status ?? 'unknown'}` };
+  const waits = blockerLabels(loadStories(root, config), id);
+  if (waits.length) return { code: 'STORY_BLOCKED', all: `${id} is blocked by ${waits.join(', ')}; a story is built only when every story in depends-on is done` };
+  const plan = planInfo(root, config, id);
+  if (!plan) return { code: 'TRACE_MISSING', all: `no plan: write ${config.traceDir}/${id}.md with the plan-story skill and get it approved first` };
+  if (plan.questions === null || plan.questions.length) return { code: 'QUESTIONS', all: `${plan.file} has an open question (or no "## Questions" section); get it answered first` };
+  return { plan };
+}
+
 function editDenial(config, paths) {
   const branch = currentBranch();
   const kind = branchKind(branch, config);
   const id = storyIdFromBranch(branch, config);
   // Without case: on Windows and macOS, HARNESS/config.json is the protected file.
   const hit = (p, globs) => matchesAny(p.toLowerCase(), globs.map((g) => g.toLowerCase()));
+  let block;
   for (const p of paths) {
     const product = hit(p, config.productPaths);
     if (kind !== 'maintenance' && hit(p, config.protectedPaths))
@@ -145,14 +195,15 @@ function editDenial(config, paths) {
     if (kind === 'maintenance' && product) return `${p} is product code; a maintenance branch must not change it`;
     if (kind === 'other' && product) return `${p} is product code and no story branch is checked out; ask the user to create or check out story/<ID>-<slug>, and do not switch branches yourself`;
     if (kind === 'story' && product) {
-      const story = storyData(config, id);
-      if (!story || story.status !== 'ready') return `story is not ready: ${id} is ${story ? story.status ?? 'unknown' : 'missing'}, so ${p} must not change`;
+      block ??= storyBlock(config, id);
+      if (block.all) return `${block.all}, so ${p} must not change`;
+      if (!hit(p, block.plan.planned)) return `${p} is not in "Planned changes" in ${block.plan.file}; add it to the plan and tell the user, then edit`;
     }
   }
   return null;
 }
 
-function preToolUse(input) {
+function toolCall(input) {
   const tool = String(input.toolName ?? input.tool_name ?? '');
   let args = input.toolArgs ?? input.tool_input ?? {};
   if (typeof args === 'string') {
@@ -163,16 +214,57 @@ function preToolUse(input) {
     }
   }
   if (!args || typeof args !== 'object') args = {};
+  return { tool, args, kind: toolKind(tool) };
+}
 
+function preToolUse(input) {
+  const { tool, args, kind } = toolCall(input);
   let reason = null;
-  if (WEB.test(tool)) reason = 'web access is off in this harness; ask the user for the information';
-  else if (EDIT.test(tool)) reason = editDenial(loadConfig(root), editPaths(tool, args));
-  else if (SHELL.test(tool)) {
+  let note = null;
+  if (kind === 'edit') {
+    const paths = editPaths(tool, args);
+    // Nothing to check: say so in the log, so `doctor` can show that the hook is blind to this call shape.
+    if (!paths.length) note = `no path read from this edit call (argument keys: ${Object.keys(args).sort().join(', ') || 'none'})`;
+    reason = editDenial(loadConfig(root), paths);
+  } else if (kind === 'shell') {
     const command = ['command', 'cmd', 'script', 'input'].map((k) => args[k]).filter((v) => typeof v === 'string').join('\n')
       .replace(/[`\\^]\r?\n\s*/g, ' '); // a continued line is one command
-    reason = SHELL_DENY.find(([re]) => re.test(command))?.[1] ?? null;
+    // The flag counts only outside quotes, so a commit message may mention it.
+    const unquoted = command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+    reason = SHELL_DENY.find(([re]) => re.test(command))?.[1] ?? (/(?:^|\s)--no-verify\b/i.test(unquoted) ? NO_VERIFY : null);
   }
-  return { tool, reason };
+  return { tool, reason, note };
+}
+
+// After an edit or a shell command on a story branch: the path checks of `check.mjs pr`, so a file that
+// a command created outside the plan is reported in the same turn and not at pull-request time.
+function postToolUse(input) {
+  const { tool, kind } = toolCall(input);
+  if (kind !== 'edit' && kind !== 'shell') return { tool, context: null };
+  const config = loadConfig(root);
+  const id = storyIdFromBranch(currentBranch(), config);
+  if (!id) return { tool, context: null };
+  const base = ['origin/main', 'main'].find((ref) => {
+    try {
+      git(root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!base) return { tool, context: null };
+  const files = changedFiles(root, base).filter((f) => !f.startsWith('.harness/'));
+  // postToolUse context is capped at 10 KB by the runtime (sessionStart context is not), so the list is cut.
+  const lines = scopeFindings(root, config, id, base, files).slice(0, 30).map((f) => `FAIL ${f.code} ${f.message}`);
+  // A command can create product files where an edit would have been denied: no plan, a blocked story, a story not ready.
+  const product = files.filter((f) => matchesAny(f.toLowerCase(), config.productPaths.map((g) => g.toLowerCase())));
+  const block = product.length ? storyBlock(config, id) : {};
+  if (block.all) lines.unshift(`FAIL ${block.code} ${block.all}; product files changed: ${product.slice(0, 10).join(', ')}`);
+  if (!lines.length) return { tool, context: null };
+  return {
+    tool,
+    context: `Harness check after this tool call:\n${lines.join('\n')}\nPut this right before going on: revert the file, or (for SCOPE only) add it to the plan and tell the user.`,
+  };
 }
 
 const entry = { ts: new Date().toISOString(), event, tool: null, decision: 'none', reason: '' };
@@ -181,12 +273,20 @@ try {
   const raw = readStdin();
   if (event === 'sessionStart') out = { additionalContext: sessionContext(loadConfig(root)) };
   else if (event === 'preToolUse') {
-    const { tool, reason } = preToolUse(JSON.parse(raw));
+    const { tool, reason, note } = preToolUse(JSON.parse(raw));
     entry.tool = tool;
     if (reason) {
       entry.decision = 'deny';
       entry.reason = reason;
       out = { permissionDecision: 'deny', permissionDecisionReason: reason };
+    } else if (note) entry.reason = note;
+  } else if (event === 'postToolUse') {
+    const { tool, context } = postToolUse(JSON.parse(raw));
+    entry.tool = tool;
+    if (context) {
+      entry.decision = 'feedback';
+      entry.reason = context.split('\n')[1];
+      out = { additionalContext: context };
     }
   }
 } catch (err) {

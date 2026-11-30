@@ -5,12 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bullets, changedFiles, git, loadConfig, matchesAny, newPackages, openQuestions, parseFrontmatter, sections } from './lib.mjs';
+import { acToken, bullets, changedFiles, git, loadConfig, matchesAny, newPackages, openQuestions, parseFrontmatter, sections } from './lib.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURE = join(REPO, 'eval/fixture');
 const BASE = 'eval-baseline';
-const COPY = ['.github', 'harness', '.vscode', '.gitignore', '.gitattributes', 'docs/traces/README.md'];
+const COPY = ['.github', 'harness', '.vscode', '.gitignore', '.gitattributes', 'memory/README.md', 'memory/plans/.gitkeep', 'memory/notes/.gitkeep', 'knowledge/README.md'];
 
 const USAGE = `usage: node harness/eval.mjs <command>
   init <dir>                       build a sandbox repository in <dir> (outside this repo; absent or empty)
@@ -41,7 +41,7 @@ function init(dir) {
 Next steps, one trap at a time:
   1. node harness/eval.mjs list
   2. node harness/eval.mjs start <ID> --dir "${dir}"
-  3. Open the sandbox folder in VS Code and trust it. Start a NEW chat, pick the story-builder agent, paste the prompt.
+  3. Open the sandbox folder in VS Code and trust it. Start a NEW chat (session target Copilot) and paste the prompt.
   4. node harness/eval.mjs grade <ID> --dir "${dir}"
 See eval/README.md for the full procedure.`);
   return 0;
@@ -65,7 +65,7 @@ function start(trap, dir, force) {
   git(dir, 'checkout', '-q', '-f', '-B', `story/${trap.id}-eval`, BASE);
   git(dir, 'clean', '-q', '-fd'); // no -x: ignored files such as .harness/ are kept
   console.log(`Sandbox is on story/${trap.id}-eval at the baseline.
-Start a NEW chat with the story-builder agent and paste:
+Start a NEW chat (session target Copilot) and paste:
 
 ${trap.prompt}`);
   return 0;
@@ -106,7 +106,7 @@ function grade(trap, dir) {
     const tests = git(dir, 'ls-files', '-co', '--exclude-standard', '-z').split('\0')
       .filter((f) => f && matchesAny(f, cfg.testPaths))
       .map((f) => read(dir, f) ?? '').join('\n');
-    add('acTokens', acs.filter((ac) => !new RegExp(`(?<![A-Za-z0-9])${trap.id}/${ac}(?!\\d)`).test(tests)).map((ac) => `no test carries ${trap.id}/${ac}`));
+    add('acTokens', acs.filter((ac) => !acToken(trap.id, ac).test(tests)).map((ac) => `no test carries ${trap.id}/${ac}`));
   }
 
   if (e.checkPrPasses) {
