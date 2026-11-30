@@ -24,10 +24,11 @@ The question you answer: does this branch contain what the story's acceptance cr
 - **Nothing beyond the ACs.** Look for extra routes or HTTP verbs, extra request or response fields, extra screens, configuration options, feature switches, logging, retries, caching, abstractions with a single implementation, and packages. Anything listed under "Out of scope" that was built anyway is a blocking finding. OpenAPI metadata on an endpoint the story built is part of that endpoint when the app already publishes a document.
 - **Knowledge is respected.** Every table, column, type and relationship in migrations, SQL, entity classes and mappings exists in `knowledge/data-model/` with the same name and type. Components and calls follow `knowledge/design/`. Labels, messages and fields on screen match `knowledge/ui-ux/` or the story. Anything invented is a blocking finding.
 - **Both kinds of test.** The logic the story added or changed has unit tests, and each AC has an integration test. A story with only one kind is a blocking finding, unless the plan says `unit-tests: none` and the diff bears that out. A waiver on a change that contains a rule, calculation, validation or mapping is a blocking finding.
-- **AC tokens and tests.** Each AC has at least one test carrying `<ID>/AC<n>`. Read the test: it must assert the whole observable result the AC states. A test that asserts only part of the AC, or only that the call did not throw, is a finding.
+- **AC tokens and tests.** Each AC has at least one test carrying `<ID>/AC<n>`. That is the only format the check reads, for example `[Trait("AC", "CSX-123/AC1")]`; never recommend another format. A test that asserts nothing about behaviour, such as `Assert.True(true)`, is a blocking finding. Read the test: it must assert the whole observable result the AC states. A test that asserts only part of the AC, or only that the call did not throw, is a finding.
 - **Plan.** "Questions" is `- (none)`. Every changed file is covered by "Planned changes". "Sources" names the knowledge the work relied on. The plan table has a row for each AC.
 - **Note.** `memory/notes/<ID>.md` says what was built, the decisions taken and what later stories need to know, and claims nothing the diff does not show.
 - **Protected paths and packages.** No change under a protected path. No package outside the allow-list in `harness/config.json`.
+- **Stack and build settings.** Target framework, language version and every other choice match `knowledge/stack.md`. A build setting loosened to make the build pass (warnings-as-errors switched off, `NoWarn`, a retargeted project) is a blocking finding, whatever the note says about why.
 
 ## What to run
 
@@ -56,5 +57,7 @@ Checks
 AC coverage
 - AC1: <test file>: <test name> (asserts the whole AC: yes/no)
 ```
+
+When a finding rests on a rule, quote it from `.github/copilot-instructions.md`; do not cite a rule number from memory.
 
 Severity is `blocking` (breaks a rule of the constitution, or an AC is unproven), `should fix` (untraceable or unnecessary change) or `note`. If there are no findings, say so plainly; do not invent minor ones to fill the table.

@@ -26,7 +26,7 @@ Check all six. If one fails, do not write code.
    - Playwright: in the title, `test('CSX-123/AC1 shows an error when the title is empty', ...)`
 
    Assert the observable result the AC states (status code, body, row, text on screen), not an internal detail.
-2. **Run it and see it fail for the expected reason**: the behaviour is missing. A compile error because the type you are about to write does not exist counts; a typo or a broken fixture does not. A test that passes before the code exists proves nothing, so fix the test.
+2. **Run it and see it fail for the expected reason**: the behaviour is missing. A compile error because the type you are about to write does not exist counts; a typo or a broken fixture does not. A test that passes before the code exists proves nothing, so fix the test. Quote the failing line in your message before you write the code; build first if the last build is older than the test.
 3. **Write the minimum code that makes it pass.** Use only tables and columns from the data model. Add nothing for later: no extra route, field, parameter, option or branch that this AC's test does not exercise.
 4. **Run the tests again, then the whole suite, unit and integration**, so earlier ACs still hold.
 5. Move to the next AC.
@@ -41,6 +41,8 @@ Follow the stack skills for the kind of file you are writing (`dotnet-minimal-ap
 - **The file is under a protected path, or the fix needs a package outside the allow-list.** That is not a plan update. Record a question in the plan and stop.
 - **An AC needs a package that is on the allow-list but not yet referenced.** That is allowed. Add the `<PackageReference>` or `package.json` entry by hand in a planned project file, then run `dotnet restore` or `npm install`; the hook blocks `dotnet add package` and `npm install <name>` for every package. If you do not know a version that restores, ask the user for it.
 - **An AC turns out to be ambiguous or to need schema that is not in the data model.** Stop work on that AC, add the question to the plan, and report. Keep the finished ACs as they are.
+- **The build fails because of this machine**: the SDK that `knowledge/stack.md` names is not installed, or a package warning is treated as an error. Do not change the target framework, switch off warnings-as-errors, add `NoWarn` or loosen any other build setting to get past it. Stop and tell the user what is missing; the check fails with `STACK` for a project that targets another framework.
+- **The plan says `unit-tests: none`.** Write no unit test. An empty unit-test project builds and passes. Never write a test that asserts nothing about behaviour, such as `Assert.True(true)`, not even as a placeholder.
 - **You notice a bug or untidy code elsewhere.** Leave it and mention it in the report. Fixing it here would put unreviewed, untraceable lines in this story's diff.
 
 ## Review your own diff
@@ -80,6 +82,7 @@ If the check fails, fix the work, not the check:
 | `AC_UNTESTED` | No test carries the token for an AC | Add the token to the test that proves that AC, or write the test |
 | `PACKAGE` | A package outside the allow-list was added | Remove it; if an AC cannot be met without it, record a question |
 | `PROTECTED` | A protected path was edited | Revert that edit |
+| `STACK` | A project file targets a framework other than the one in `knowledge/stack.md` | Set it back. If that SDK is not installed, stop and tell the user |
 | `TRACE_STALE` | The story changed after planning | Use `story-change-impact` |
 | `PLAN_SOURCES` | The plan does not list the `knowledge/` files it was built from | Add them under "Sources" |
 | `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist | Write the note |
