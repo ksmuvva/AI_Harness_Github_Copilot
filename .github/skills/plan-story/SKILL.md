@@ -62,12 +62,13 @@ Write each question so the product owner can answer in one line: quote the AC id
 
 ## 5. Map each AC to a test and files
 
-For every AC decide:
+For every AC decide both kinds of test (`.github/instructions/tests.instructions.md` defines them):
 
-- **The test**: file, test name and kind. Use the kind the `dotnet-testing` skill and the stack file indicate (xUnit for API behaviour, Gherkin for acceptance scenarios, Playwright for UI). The test will carry the token `<ID>/AC<n>`.
+- **The integration test**: file and test name. It goes through HTTP (Playwright for UI) and will carry the token `<ID>/AC<n>`.
+- **The unit tests**: file and test names for each rule, calculation, validation or mapping the AC adds or changes. If the AC adds no logic that can be called on its own, write `none: wiring only` and say so in your message; do not invent one.
 - **The files**: the fewest product files that make that test pass. Prefer an existing file and pattern over a new one. Do not plan a new project, layer or shared helper unless an AC cannot be met without it.
 
-If you cannot name the test for an AC, the AC is not yet testable; go back to step 4.
+If you cannot name the integration test for an AC, the AC is not yet testable; go back to step 4.
 
 ## 6. Write the plan
 
@@ -80,13 +81,14 @@ story-hash: <64 hex chars>
 ---
 
 ## Plan
-| AC | Test | Files |
-|----|------|-------|
-| AC1 | tests/Api.Tests/BookTests.cs: Creating_a_book_returns_201 | src/Api/Books/BookEndpoints.cs |
+| AC | Integration test | Unit tests | Files |
+|----|------------------|------------|-------|
+| AC1 | tests/Api.IntegrationTests/BookTests.cs: Creating_a_book_returns_201 | tests/Api.UnitTests/IsbnTests.cs: An_isbn_with_hyphens_is_normalised | src/Api/Books/BookEndpoints.cs |
 
 ## Planned changes
 - src/Api/Books/**
-- tests/Api.Tests/BookTests.cs
+- tests/Api.IntegrationTests/BookTests.cs
+- tests/Api.UnitTests/IsbnTests.cs
 
 ## Sources
 - knowledge/user-stories/CSX-123.md

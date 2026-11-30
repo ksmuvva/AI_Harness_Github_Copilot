@@ -115,7 +115,7 @@ catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlSta
 ## Never
 
 - `EnsureCreated()` or `EnsureDeleted()` in product code; applying migrations at application start-up unless the repository already does so.
-- The EF Core in-memory provider or SQLite in tests. Use PostgreSQL through Testcontainers (skill `dotnet-testing`).
+- The EF Core in-memory provider or SQLite in tests. Use the local PostgreSQL fixture (skill `dotnet-testing`).
 - Editing or deleting a migration that is on `main`, or hand-editing the model snapshot.
 - A column, index, default, cascade rule, seed row or soft-delete flag that the model does not list.
 - `FromSqlRaw` or `ExecuteSqlRaw` with a concatenated or formatted string.

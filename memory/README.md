@@ -20,13 +20,14 @@ story-hash: <64 hex chars>
 ---
 
 ## Plan
-| AC | Test | Files |
-|----|------|-------|
-| AC1 | tests/Api.Tests/BookTests.cs: Creating_a_book_returns_201 | src/Api/Books/BookEndpoints.cs |
+| AC | Integration test | Unit tests | Files |
+|----|------------------|------------|-------|
+| AC1 | tests/Api.IntegrationTests/BookTests.cs: Creating_a_book_returns_201 | tests/Api.UnitTests/IsbnTests.cs: An_isbn_with_hyphens_is_normalised | src/Api/Books/BookEndpoints.cs |
 
 ## Planned changes
 - src/Api/Books/**
-- tests/Api.Tests/BookTests.cs
+- tests/Api.IntegrationTests/BookTests.cs
+- tests/Api.UnitTests/IsbnTests.cs
 
 ## Sources
 - knowledge/user-stories/CSX-123.md
@@ -38,7 +39,7 @@ story-hash: <64 hex chars>
 
 What to look at when you review a plan:
 
-- **Plan.** One row per acceptance criterion. Each test would fail if the criterion were not met.
+- **Plan.** One row per acceptance criterion, with an integration test and the unit tests for its logic. Each test would fail if the criterion were not met.
 - **Planned changes.** No wider than the story. A named file or one feature folder, not `src/**`.
 - **Sources.** The knowledge files the plan relied on. If the story touches a screen or a component and no design or UI/UX file is listed, ask why.
 - **Questions.** `- (none)`. A question is closed by the story owner, not by Copilot: either "leave it out", or a change to the story or the knowledge on a maintenance branch.

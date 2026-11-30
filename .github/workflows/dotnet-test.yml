@@ -30,6 +30,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Integration tests that use the database need a PostgreSQL server. The runner has one installed;
+      # this starts it. The password exists only on this throwaway runner.
+      - name: Start PostgreSQL
+        if: steps.solution.outputs.found == 'true'
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
+          echo "TEST_POSTGRES=Host=localhost;Username=postgres;Password=postgres" >> "$GITHUB_ENV"
+
+      # Unit tests and integration tests, the same command a developer runs locally.
       - name: Build and test
         if: steps.solution.outputs.found == 'true'
         run: dotnet test

@@ -209,3 +209,36 @@ test('the example for storyIdPattern in the reference keeps the starter story T-
   assert.ok(example, 'docs/harness.md must give an example pattern');
   assert.ok(new RegExp(JSON.parse(`"${example}"`)).test('T-1'), `${example} rejects T-1`);
 });
+
+// --- No Docker; a local PostgreSQL; unit and integration tests for every change ---
+
+test('nothing in the harness needs Docker', () => {
+  const files = [...walk('.github'), ...walk('knowledge'), 'README.md', 'docs/harness.md', 'docs/troubleshooting.md', 'docs/azure-devops.md', 'docs/confluence-page.md',
+    'azure-pipelines.yml', 'harness/config.json', 'eval/fixture/harness/config.json', 'harness/tests/config.fixture.json', 'harness/setup.mjs'];
+  for (const file of files) assert.doesNotMatch(read(file), /docker|testcontainers/i, `${file} still mentions Docker or Testcontainers`);
+});
+
+test('database tests run against a local PostgreSQL named by TEST_POSTGRES, on a laptop and in both pipelines', () => {
+  for (const file of ['.github/instructions/tests.instructions.md', '.github/skills/dotnet-testing/SKILL.md', 'README.md', 'docs/harness.md', 'azure-pipelines.yml', '.github/workflows/dotnet-test.yml'])
+    assert.ok(read(file).includes('TEST_POSTGRES'), `${file}: TEST_POSTGRES`);
+});
+
+test('the constitution, the test rules and the workflow skills require unit tests and integration tests for every change', () => {
+  assert.ok(read('.github/copilot-instructions.md').includes('**Every change is proven by unit tests and integration tests.**'));
+  const rules = read('.github/instructions/tests.instructions.md');
+  for (const needed of ['**Unit test**', '**Integration test**', 'UnitTests', 'IntegrationTests', 'dotnet test']) assert.ok(rules.includes(needed), `tests.instructions.md: ${needed}`);
+  for (const skill of ['plan-story', 'implement-story', 'review-story', 'dotnet-testing']) {
+    const text = read(`.github/skills/${skill}/SKILL.md`);
+    assert.match(text, /unit test/i, `${skill}: unit test`);
+    assert.match(text, /integration test/i, `${skill}: integration test`);
+  }
+  for (const file of ['.github/skills/plan-story/SKILL.md', 'memory/README.md', 'docs/harness.md'])
+    assert.ok(read(file).includes('| AC | Integration test | Unit tests | Files |'), `${file}: the plan table names both kinds of test`);
+  assert.match(read('harness/hook.mjs'), /unit tests and integration tests/, 'the session-start rules must say it too');
+});
+
+test('the starter story T-1 scaffolds a unit-test project and an integration-test project', () => {
+  const story = read('knowledge/user-stories/T-1.md');
+  assert.match(story, /unit-test project/);
+  assert.match(story, /integration-test project/);
+});

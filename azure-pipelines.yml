@@ -68,8 +68,18 @@ jobs:
           packageType: sdk
           version: 10.0.x
 
-      # Stories that touch the database start PostgreSQL with Testcontainers, which needs Docker.
-      # Microsoft-hosted ubuntu agents have it; a self-hosted agent must provide it.
+      # Integration tests that use the database need a PostgreSQL server. Microsoft-hosted ubuntu agents have
+      # one installed; this starts it. The password exists only on this throwaway agent.
+      # A self-hosted agent must provide a server and set TEST_POSTGRES itself.
+      - bash: |
+          set -euo pipefail
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
+          echo "##vso[task.setvariable variable=TEST_POSTGRES]Host=localhost;Username=postgres;Password=postgres"
+        displayName: Start PostgreSQL
+        condition: and(succeeded(), eq(variables['found'], 'true'))
+
+      # Unit tests and integration tests, the same command a developer runs locally.
       - script: dotnet test
         displayName: Build and test
         condition: and(succeeded(), eq(variables['found'], 'true'))

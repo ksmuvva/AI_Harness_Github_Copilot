@@ -13,7 +13,7 @@ Once per laptop, macOS or Windows. About ten minutes.
    - Node.js 20 or later (restart VS Code afterwards, so VS Code itself can find Node)
    - git
    - the .NET SDK **and runtime** of the version in `knowledge/stack.md`
-   - Docker, only for stories that use the database
+   - PostgreSQL (the version in `knowledge/stack.md`), only for stories that use the database, with the environment variable `TEST_POSTGRES` set to its connection string
 2. Clone the repository. In VS Code choose **File > Open Folder**, select the repository root, and trust the folder when asked. Open it as a single folder, not as part of a multi-root workspace.
 3. In a terminal at the repository root, run:
 
@@ -127,7 +127,7 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 3. In a new chat, send: `Plan story CSX-123`. Copilot writes `memory/plans/CSX-123.md` and stops.
 4. Review the plan. If it lists questions, get them answered by the story owner. Do not let Copilot guess.
 5. Send: `Implement story CSX-123`. Copilot writes a failing test for each acceptance criterion, makes it pass, and leaves a note in `memory/notes/CSX-123.md` for later stories.
-6. Run `dotnet test` and `node harness/check.mjs pr`, then open a pull request to `main`.
+6. Run `dotnet test` (every change needs unit tests and integration tests, and both must pass on your machine) and `node harness/check.mjs pr`, then open a pull request to `main`.
 7. After the merge, a code owner sets the story to `done`, which unblocks the stories that depend on it.
 
 ## More
