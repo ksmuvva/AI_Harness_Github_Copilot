@@ -14,7 +14,7 @@ Once per laptop, macOS or Windows. About ten minutes.
    - git
    - the .NET SDK **and runtime** of the version in `knowledge/stack.md`
    - PostgreSQL (the version in `knowledge/stack.md`), only for stories that use the database, with the environment variable `TEST_POSTGRES` set to its connection string
-2. Clone the repository. In VS Code choose **File > Open Folder**, select the repository root, and trust the folder when asked. Open it as a single folder, not as part of a multi-root workspace.
+2. Clone the repository. In VS Code choose **File > Open Folder**, select the repository root, and trust the folder when asked. Use the menu: on a laptop with another editor installed, the `code` command may open that editor instead. Open it as a single folder, not as part of a multi-root workspace.
 3. In a terminal at the repository root, run:
 
    ```
@@ -93,7 +93,7 @@ For a repository hosted on Azure DevOps, use [docs/azure-devops.md](docs/azure-d
 
 ## 3. Check it works
 
-1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under Skills, `harness.json` under Hooks with no **Won't run** badge, and nothing under MCP Servers.
+1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under **Workspace** in Skills, and three hooks from `harness.json` under Hooks (Session Start, Pre-Tool Use, Post-Tool Use), none with a **Won't run** badge. Instructions, skills and MCP servers from your own VS Code profile are listed too; none of them comes from this repository. Where MCP is not allowed, MCP Servers must be empty.
 2. Delete `.harness/hook.log` if it exists. Start a new chat and send: `Read README.md and tell me its title`
 3. In a terminal at the repository root, run:
 
@@ -137,4 +137,4 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 - [docs/azure-devops.md](docs/azure-devops.md): the pipeline and branch policy for a repository on Azure DevOps.
 - [knowledge/README.md](knowledge/README.md) and [memory/README.md](memory/README.md): what goes in those folders. Attribution for the working rules: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Not yet proven: no live Copilot chat has been run against this harness. Until one has, rely on the pull-request check, and treat the rules, skills and hooks as helpful but unverified.
+Proven in a live Copilot chat (VS Code 1.148, Windows, 30 November 2026): sections 1 to 3 above, all three hooks, and the denial of a product edit off a story branch, an edit to a protected file and a shell download. Not yet proven live: building a whole story, and macOS. For those, rely on the pull-request check.

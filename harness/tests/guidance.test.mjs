@@ -152,7 +152,10 @@ test('the README is short and leads with set-up, the settings to change, the che
     'Session Target', 'Manual permissions', 'Editor preview features', 'Copilot Agent Mode in IDE Chat',
     'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
     'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
+    // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are three entries.
+    '14 skills under **Workspace**', 'Session Start, Pre-Tool Use, Post-Tool Use',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
+  assert.doesNotMatch(text + read('docs/harness.md'), /no live (Copilot chat|session) has/i, 'a live session has been run; say what it proved');
 });
 
 test('every relative link in the README and the docs pages points at a file that exists', () => {

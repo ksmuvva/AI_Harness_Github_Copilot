@@ -362,7 +362,7 @@ Run each trap in a new chat on the model the team uses. Pass bar: all five negat
 ## 14. Known gaps
 
 - Instructions are advisory. A model can ignore them.
-- Hooks are Preview, user-disableable, need a trusted folder, and fail open on error or timeout. No live session has confirmed that they fire, that `postToolUse` output reaches the model, or which tool names VS Code sends.
+- Hooks are Preview, user-disableable, need a trusted folder, and fail open on error or timeout. A live session (VS Code 1.148, Windows, 30 November 2026) confirmed that all three fire, that a `preToolUse` denial stops the tool call, and that VS Code sends the tool names `view`, `create`, `apply_patch` and `powershell`. Not yet confirmed: that `postToolUse` output reaches the model.
 - The check works on file paths, package names and tokens. It cannot see an extra endpoint inside a planned file, an invented column in code, a test that carries a token but asserts too little, a plan that lists a source it did not follow, or a note that is wrong. Review covers those; the `review-story` skill helps.
 - A wide "Planned changes" glob (such as `src/**`) weakens `SCOPE`. Only a glob that starts with a wildcard is rejected.
 - A pull request can change the pipeline file itself. Required code-owner review is the only control for that file.
