@@ -161,12 +161,24 @@ export function storyHash(text) {
   return createHash('sha256').update(hashed, 'utf8').digest('hex');
 }
 
-// The ID part of the branch name is whatever storyIdPattern allows, so PCSI-7 or 1234 work once configured.
+// The story ID is the shortest leading part of the branch name after "story/", cut at a hyphen, that matches
+// storyIdPattern; the rest is the slug. So story/PCSI-12-add-login is PCSI-12, and story/1234-fix is 1234.
+// The pattern is used as it is written, never spliced into another expression, so any valid pattern works.
 export function storyIdFromBranch(branch, config) {
-  const id = config.storyIdPattern.replace(/^\^/, '').replace(/\$$/, '');
-  const m = String(branch ?? '').match(new RegExp(`^story/(${id})(?:-.*)?$`));
-  return m ? m[1] : null;
+  const name = String(branch ?? '').match(/^story\/(.+)$/)?.[1];
+  if (!name) return null;
+  const pattern = new RegExp(config.storyIdPattern);
+  const parts = name.split('-');
+  for (let n = 1; n <= parts.length; n++) {
+    const id = parts.slice(0, n).join('-');
+    if (pattern.test(id)) return id;
+  }
+  return null;
 }
+
+// The literal token <ID>/AC<n> in a test file. The guards stop AC1 being satisfied by AC10, or T-1 by CST-1.
+export const acToken = (id, ac) =>
+  new RegExp(`(?<![A-Za-z0-9])${String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/${ac}(?!\\d)`);
 
 export function branchKind(branch, config) {
   if (storyIdFromBranch(branch, config)) return 'story';
@@ -301,7 +313,17 @@ const STORY_SECTIONS = ['story', 'acceptance criteria', 'out of scope', 'open qu
 export function lintStory(root, config, file) {
   const out = [];
   const add = (code, message) => out.push({ code, message });
-  const { data, body } = parseFrontmatter(readFileSync(resolve(root, file), 'utf8'));
+  const text = readFileSync(resolve(root, file), 'utf8');
+  const { data, body } = parseFrontmatter(text);
+
+  // The frontmatter reader takes inline lists only. A list written over several lines would be read as empty,
+  // which silently hides a dependency or an entity, so it is a finding.
+  const head = (text.replace(/^\uFEFF/, '').match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1] ?? '').split(/\r?\n/);
+  head.forEach((l, i) => {
+    const key = l.match(/^([A-Za-z][\w-]*):\s*$/)?.[1];
+    if (key && /^\s*-\s+\S/.test(head[i + 1] ?? ''))
+      add('STORY_FRONTMATTER', `"${key}" must be written on one line, for example ${key}: [A, B]; a list over several lines is read as empty`);
+  });
 
   const id = String(data.id ?? '');
   const name = slash(file).split('/').pop();

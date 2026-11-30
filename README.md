@@ -35,7 +35,7 @@ Do this once per project, on maintenance branches (`harness/<slug>` or `stories/
 
 1. Create your repository and copy every file of this one into it, on a branch named `harness/initial`. Open a pull request to `main` and merge it. The check passes on this first import.
 2. In `.github/CODEOWNERS`, replace the owner with your team.
-3. In `harness/config.json`, set `storyIdPattern` to your story ID format (for example `^PCSI-\\d+$`) and review `allowedPackages`.
+3. In `harness/config.json`, set `storyIdPattern` to your story ID format (for example `^(PCSI|T)-\\d+$`) and review `allowedPackages`. Keep `T` in the pattern while you keep technical tasks such as the starter story `T-1`. If you add a package to `allowedPackages`, add it to `eval/fixture/harness/config.json` too.
 4. Review `knowledge/stack.md`. It ships with .NET, PostgreSQL, React and Playwright as defaults.
 
 The template contains no product code. `src/`, `tests/`, `web/` and `db/` are created by stories.
@@ -176,6 +176,7 @@ It must end with `PASS`. Read the lines it prints first:
 | `events seen` | `sessionStart` and `preToolUse`. `postToolUse` appears after Copilot has edited a file or run a command. |
 | `tools seen` | The tool names Copilot used. |
 | `NOT RECOGNISED` | If this line appears, Copilot used a tool the hook does not know and cannot check. Send the line to a code owner. |
+| `NO PATH READ` | If this line appears, Copilot made an edit whose file the hook could not see. Send the line to a code owner. |
 
 Repeat this step after every VS Code update.
 

@@ -171,12 +171,13 @@ function editPaths(tool, args) {
 // Why product code must not change on this story branch yet, or null. Read once per tool call.
 function storyBlock(config, id) {
   const story = storyData(config, id);
-  if (!story || story.status !== 'ready') return { all: `story is not ready: ${id} is ${story ? story.status ?? 'unknown' : 'missing'}` };
+  if (!story) return { code: 'STORY_MISSING', all: `story is not ready: ${id} is missing` };
+  if (story.status !== 'ready') return { code: 'STORY_NOT_READY', all: `story is not ready: ${id} is ${story.status ?? 'unknown'}` };
   const waits = blockerLabels(loadStories(root, config), id);
-  if (waits.length) return { all: `${id} is blocked by ${waits.join(', ')}; a story is built only when every story in depends-on is done` };
+  if (waits.length) return { code: 'STORY_BLOCKED', all: `${id} is blocked by ${waits.join(', ')}; a story is built only when every story in depends-on is done` };
   const plan = planInfo(root, config, id);
-  if (!plan) return { all: `no plan: write ${config.traceDir}/${id}.md with the plan-story skill and get it approved first` };
-  if (plan.questions === null || plan.questions.length) return { all: `${plan.file} has an open question (or no "## Questions" section); get it answered first` };
+  if (!plan) return { code: 'TRACE_MISSING', all: `no plan: write ${config.traceDir}/${id}.md with the plan-story skill and get it approved first` };
+  if (plan.questions === null || plan.questions.length) return { code: 'QUESTIONS', all: `${plan.file} has an open question (or no "## Questions" section); get it answered first` };
   return { plan };
 }
 
@@ -219,15 +220,20 @@ function toolCall(input) {
 function preToolUse(input) {
   const { tool, args, kind } = toolCall(input);
   let reason = null;
-  if (kind === 'edit') reason = editDenial(loadConfig(root), editPaths(tool, args));
-  else if (kind === 'shell') {
+  let note = null;
+  if (kind === 'edit') {
+    const paths = editPaths(tool, args);
+    // Nothing to check: say so in the log, so `doctor` can show that the hook is blind to this call shape.
+    if (!paths.length) note = `no path read from this edit call (argument keys: ${Object.keys(args).sort().join(', ') || 'none'})`;
+    reason = editDenial(loadConfig(root), paths);
+  } else if (kind === 'shell') {
     const command = ['command', 'cmd', 'script', 'input'].map((k) => args[k]).filter((v) => typeof v === 'string').join('\n')
       .replace(/[`\\^]\r?\n\s*/g, ' '); // a continued line is one command
     // The flag counts only outside quotes, so a commit message may mention it.
     const unquoted = command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
     reason = SHELL_DENY.find(([re]) => re.test(command))?.[1] ?? (/(?:^|\s)--no-verify\b/i.test(unquoted) ? NO_VERIFY : null);
   }
-  return { tool, reason };
+  return { tool, reason, note };
 }
 
 // After an edit or a shell command on a story branch: the path checks of `check.mjs pr`, so a file that
@@ -248,11 +254,16 @@ function postToolUse(input) {
   });
   if (!base) return { tool, context: null };
   const files = changedFiles(root, base).filter((f) => !f.startsWith('.harness/'));
-  const findings = scopeFindings(root, config, id, base, files).slice(0, 30); // hook output is capped at 10 KB
-  if (!findings.length) return { tool, context: null };
+  // postToolUse context is capped at 10 KB by the runtime (sessionStart context is not), so the list is cut.
+  const lines = scopeFindings(root, config, id, base, files).slice(0, 30).map((f) => `FAIL ${f.code} ${f.message}`);
+  // A command can create product files where an edit would have been denied: no plan, a blocked story, a story not ready.
+  const product = files.filter((f) => matchesAny(f.toLowerCase(), config.productPaths.map((g) => g.toLowerCase())));
+  const block = product.length ? storyBlock(config, id) : {};
+  if (block.all) lines.unshift(`FAIL ${block.code} ${block.all}; product files changed: ${product.slice(0, 10).join(', ')}`);
+  if (!lines.length) return { tool, context: null };
   return {
     tool,
-    context: `Harness check after this tool call:\n${findings.map((f) => `FAIL ${f.code} ${f.message}`).join('\n')}\nPut this right before going on: revert the file, or (for SCOPE only) add it to the plan and tell the user.`,
+    context: `Harness check after this tool call:\n${lines.join('\n')}\nPut this right before going on: revert the file, or (for SCOPE only) add it to the plan and tell the user.`,
   };
 }
 
@@ -262,13 +273,13 @@ try {
   const raw = readStdin();
   if (event === 'sessionStart') out = { additionalContext: sessionContext(loadConfig(root)) };
   else if (event === 'preToolUse') {
-    const { tool, reason } = preToolUse(JSON.parse(raw));
+    const { tool, reason, note } = preToolUse(JSON.parse(raw));
     entry.tool = tool;
     if (reason) {
       entry.decision = 'deny';
       entry.reason = reason;
       out = { permissionDecision: 'deny', permissionDecisionReason: reason };
-    }
+    } else if (note) entry.reason = note;
   } else if (event === 'postToolUse') {
     const { tool, context } = postToolUse(JSON.parse(raw));
     entry.tool = tool;

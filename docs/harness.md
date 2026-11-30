@@ -121,7 +121,7 @@ All harness scripts use the Node 20 standard library only and run unchanged on m
 | `harness/<slug>`, `stories/<slug>` | Maintenance | Knowledge, harness, eval, documents. Never a product path. |
 | Anything else | Other | Nothing mergeable. The check fails with `BRANCH`. |
 
-- The story ID is whatever `storyIdPattern` in `harness/config.json` allows. The branch name is `story/` followed by an ID and an optional `-<slug>`. The default pattern accepts `CSX-<n>` (a user story) and `T-<n>` (a technical task).
+- The story ID is whatever `storyIdPattern` in `harness/config.json` allows. The branch name is `story/` followed by an ID and an optional `-<slug>`: the ID is the shortest leading part, cut at a hyphen, that matches the pattern (`story/PCSI-12-add-login` is `PCSI-12`). The default pattern accepts `CSX-<n>` (a user story) and `T-<n>` (a technical task).
 - Protected paths: `knowledge/**`, `.github/**`, `harness/**`, `eval/**`, `.vscode/**`, `.azuredevops/**`, `azure-pipelines.yml`, `.gitattributes`, `.gitignore`, `**/AGENTS.md`, `README.md`, `docs/*.md`, `memory/README.md`, `THIRD-PARTY-NOTICES.md`.
 - Product paths: `src/**`, `tests/**`, `web/**`, `db/**` and the root build files `Directory.Build.props`, `Directory.Packages.props`, `*.sln`, `*.slnx`, `NuGet.config`, `global.json`. Test paths (searched for AC tokens): `tests/**`, `web/**`.
 
@@ -228,6 +228,7 @@ node harness/check.mjs doctor
 | `STORY_NOT_READY` | The story's status is not `ready` (it is `draft` or `done`). | A code owner sets `ready` on a maintenance branch. |
 | `STORY_BLOCKED` | A story in `depends-on` is missing or not `done`. | Build and close that story first. `backlog` shows the order. |
 | `STORY_DEPENDS` | A `depends-on` entry names a story that does not exist, names the story itself, or closes a circle. | Correct the list. |
+| `STORY_FRONTMATTER` | A frontmatter list (`depends-on`, `entities`) is written over several lines. It would be read as empty, hiding a dependency or an entity. | Write it on one line: `depends-on: [CSX-1, CSX-2]`. |
 | `STORY_NAME` | The file name is not `<id>.md`, or the `id` does not match `storyIdPattern`. | Rename the file or correct the `id`. |
 | `STORY_STATUS` | `status` is not `draft`, `ready` or `done`. | Correct it. |
 | `STORY_SECTIONS` | One of the four `##` sections is missing. | Add it. Copy `knowledge/user-stories/_TEMPLATE.md`. |
@@ -270,7 +271,7 @@ The codes `TRACE_*` keep their names from when the plan file was called a trace.
 | `DOCTOR_GIT` | The folder is not a git repository, or git is not on PATH. | Run from the repository root; install git. |
 | `DOCTOR_FILE` | A required harness file is missing: `.github/copilot-instructions.md`, `.github/hooks/harness.json`, `knowledge/README.md` or `harness/config.json`. | Restore it from `main`. |
 
-`doctor` always prints `last hook call`, `tools seen`, `denies` and `events seen`, and `NOT RECOGNISED: ...` when the log holds a tool name the hook cannot sort. That line is a warning, not a failure: report the names to a code owner. An old log passes, so to test today's set-up delete `.harness/hook.log`, send one tool-using prompt, and check that `last hook call` is from that prompt.
+`doctor` always prints `last hook call`, `tools seen`, `denies` and `events seen`, and `NOT RECOGNISED: ...` when the log holds a tool name the hook cannot sort. It prints `NO PATH READ: ...` when the hook saw an edit call but found no file path in its arguments, so it could not check it. Both lines are warnings, not failures: report them to a code owner, who adds the name to `TOOL_KINDS` in `harness/lib.mjs` or the argument key to `editPaths` in `harness/hook.mjs`, with a test. An old log passes, so to test today's set-up delete `.harness/hook.log`, send one tool-using prompt, and check that `last hook call` is from that prompt.
 
 ## 8. Laptop set-up
 
@@ -289,7 +290,7 @@ Everything under the protected paths changes the same way:
 Rules for harness files:
 
 - Keep them short: the constitution 140 lines at most, each `.instructions.md` 45, each `SKILL.md` 140. `guidance.test.mjs` enforces the limits.
-- A change to `harness/*.mjs` comes with a test in `harness/tests/`.
+- A change to `harness/*.mjs` comes with a test in `harness/tests/`. The tests use `harness/tests/config.fixture.json`, a fixed copy of the shipped defaults, so a team that changes `harness/config.json` does not break them.
 - A change to guidance should be followed by an eval run (section 13). That is the only evidence that the change helped.
 - The pipeline runs the target branch's copy of `harness/`, and `pr` reads the config from the base ref, so a change to either takes effect only after it merges. A pull request can still edit the pipeline file itself, so the branch policy must require code-owner review for it.
 - Do not edit the four working rules in the constitution: they are reproduced word for word (see `THIRD-PARTY-NOTICES.md`).

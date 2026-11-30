@@ -164,3 +164,29 @@ test('the reference and the README name every skill', () => {
   for (const file of ['README.md', 'docs/harness.md'])
     for (const skill of SKILLS) assert.ok(read(file).includes('`' + skill + '`'), `${file}: ${skill}`);
 });
+
+// --- Review fix C1: a team changes harness/config.json; the unit tests must still pass ---
+
+test('the unit tests use their own fixed config, not the team\'s harness/config.json', () => {
+  assert.ok(existsSync(join(ROOT, 'harness/tests/config.fixture.json')), 'harness/tests/config.fixture.json is missing');
+  for (const name of ['check.test.mjs', 'hook.test.mjs', 'lib.test.mjs']) {
+    const text = read(`harness/tests/${name}`);
+    assert.ok(!text.includes("join(HARNESS, 'config.json')"), `${name} reads the live config`);
+    assert.ok(!text.includes("loadConfig(fileURLToPath(new URL('../..'"), `${name} loads the live config`);
+  }
+});
+
+test('the shipped config has every key the scripts read, whatever values a team gives them', () => {
+  const config = JSON.parse(read('harness/config.json'));
+  assert.doesNotThrow(() => new RegExp(config.storyIdPattern));
+  for (const key of ['knowledgeDir', 'storyDir', 'dataModelDir', 'traceDir', 'notesDir']) assert.equal(typeof config[key], 'string', key);
+  for (const key of ['productPaths', 'testPaths', 'protectedPaths', 'maintenanceBranchPrefixes']) assert.ok(Array.isArray(config[key]) && config[key].length, key);
+  for (const path of ['knowledge/**', '.github/**', 'harness/**']) assert.ok(config.protectedPaths.includes(path), `protectedPaths must keep ${path}`);
+  assert.ok(Array.isArray(config.allowedPackages.nuget) && Array.isArray(config.allowedPackages.npm));
+});
+
+test('the README example for storyIdPattern keeps the starter story T-1 valid', () => {
+  const example = read('README.md').match(/storyIdPattern` to your story ID format \(for example `([^`]+)`\)/)?.[1];
+  assert.ok(example, 'README step 2.1 must give an example pattern');
+  assert.ok(new RegExp(JSON.parse(`"${example}"`)).test('T-1'), `${example} rejects T-1`);
+});

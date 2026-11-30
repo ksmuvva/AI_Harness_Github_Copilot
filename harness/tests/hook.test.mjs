@@ -32,7 +32,7 @@ before(() => {
   git(repo, 'config', 'user.name', 'test');
   git(repo, 'config', 'user.email', 'test@example.invalid');
   git(repo, 'config', 'commit.gpgsign', 'false');
-  write('harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  write('harness/config.json', readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   write('.gitignore', '.harness/\n');
   write('knowledge/user-stories/T-1.md', story('T-1', 'done'));
   write('memory/notes/T-1.md', '## Built\nThe API project is src/Api.\n');
@@ -364,7 +364,7 @@ function freshRepo({ branch = 'main', commitBase = true } = {}) {
   git(dir, 'config', 'user.name', 'test');
   git(dir, 'config', 'user.email', 'test@example.invalid');
   git(dir, 'config', 'commit.gpgsign', 'false');
-  put('harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  put('harness/config.json', readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   put('.gitignore', '.harness/\n');
   put('knowledge/user-stories/T-1.md', story('T-1', 'done'));
   put('knowledge/user-stories/CSX-1.md', dependsOn(story('CSX-1', 'ready'), ['T-1']));
@@ -445,4 +445,46 @@ test('hooks/harness.json wires sessionStart, preToolUse and postToolUse to the h
   const cfg = JSON.parse(readFileSync(join(HARNESS, '..', '.github', 'hooks', 'harness.json'), 'utf8'));
   for (const event of ['sessionStart', 'preToolUse', 'postToolUse'])
     assert.equal(cfg.hooks[event][0].command, `node harness/hook.mjs ${event}`);
+});
+
+// --- Review fixes I2 and I5 ---
+
+test('postToolUse reports product files created for a story with no plan', () => {
+  const { dir, put } = freshRepo();
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  rmSync(join(dir, 'memory/plans/CSX-1.md'));
+  put('src/Api/New.cs', '// made by a command\n');
+  const out = postAt(dir, 'bash', { command: 'dotnet new webapi -o src/Api' });
+  assert.match(out.additionalContext, /^FAIL TRACE_MISSING no plan: .*product files changed: src\/Api\/New\.cs$/m);
+});
+
+test('postToolUse reports product files created for a blocked story', () => {
+  const { dir, put } = freshRepo();
+  put('knowledge/user-stories/T-1.md', story('T-1', 'ready'));
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'T-1 reopened');
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  put('src/Api/New.cs', '// made by a command\n');
+  const out = postAt(dir, 'bash', { command: 'x' });
+  assert.match(out.additionalContext, /^FAIL STORY_BLOCKED CSX-1 is blocked by T-1 \(ready\)/m);
+  assert.doesNotMatch(out.additionalContext, /FAIL SCOPE/);
+});
+
+test('postToolUse stays silent about a blocked story when no product file changed', () => {
+  const { dir, put } = freshRepo();
+  put('knowledge/user-stories/T-1.md', story('T-1', 'ready'));
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'T-1 reopened');
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  assert.deepEqual(postAt(dir, 'bash', { command: 'git status' }), {});
+});
+
+test('an edit call with no path the hook can read is allowed, and the log says so', () => {
+  checkout('story/CSX-1-add-book');
+  assert.deepEqual(pre('edit', { uri: 'harness/config.json', text: 'x' }), {});
+  const entry = lastLog();
+  assert.equal(entry.decision, 'none');
+  assert.equal(entry.reason, 'no path read from this edit call (argument keys: text, uri)');
+  assert.deepEqual(pre('edit', { path: 'src/Api/Program.cs' }), {});
+  assert.equal(lastLog().reason, '');
 });

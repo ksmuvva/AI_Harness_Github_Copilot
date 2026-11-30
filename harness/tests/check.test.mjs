@@ -100,7 +100,7 @@ let template;
 before(() => {
   template = tempDir();
   initRepo(template);
-  write(template, 'harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  write(template, 'harness/config.json', readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   write(template, '.gitattributes', '* text=auto eol=lf\n');
   write(template, '.gitignore', '.harness/\nTestResults/\n');
   write(template, 'knowledge/user-stories/README.md', 'Not a story.\n');
@@ -287,7 +287,7 @@ test('pr: PROTECTED even when the trace plans the change, including the story fi
 });
 
 test('pr: the rules come from the base branch, so a story branch cannot relax its own config', () => {
-  const relaxed = JSON.parse(readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  const relaxed = JSON.parse(readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   relaxed.protectedPaths = [];
   relaxed.allowedPackages.nuget.push('Polly');
   const dir = work({
@@ -429,7 +429,7 @@ test('pr: a missing base ref is a clear message, not a stack trace', () => {
 
 test('pr: a repo with no commits, and a folder that is not a repo, are clear messages', () => {
   const dir = tempDir();
-  write(dir, 'harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  write(dir, 'harness/config.json', readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   const notRepo = pr(dir);
   assert.equal(notRepo.code, 2);
   assert.match(notRepo.out, /not a git repository/);
@@ -572,7 +572,7 @@ test('pr: a plan saved with CRLF line endings and a BOM is read the same', () =>
 });
 
 test('pr: with numeric story IDs, 1234/AC1 is not satisfied by 11234/AC1', () => {
-  const numeric = readFileSync(join(HARNESS, 'config.json'), 'utf8').replace(/"storyIdPattern": "[^"]*"/, '"storyIdPattern": "^\\\\d+$"');
+  const numeric = readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8').replace(/"storyIdPattern": "[^"]*"/, '"storyIdPattern": "^\\\\d+$"');
   const s = story('1234', 'ready');
   const dir = work({
     'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
@@ -629,7 +629,7 @@ test('backlog still prints the rest when story files are empty or malformed, and
 
 test('backlog with no stories says so and passes', () => {
   const dir = tempDir();
-  write(dir, 'harness/config.json', readFileSync(join(HARNESS, 'config.json'), 'utf8'));
+  write(dir, 'harness/config.json', readFileSync(join(HARNESS, 'tests/config.fixture.json'), 'utf8'));
   const r = check(dir, ['backlog']);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^Can start now: \(none\)$/m);
@@ -713,4 +713,33 @@ test('setup rejects an unknown option', () => {
   const r = setup(stackRepo(), ['--frobnicate'], NET10);
   assert.equal(r.code, 2, r.out);
   assert.match(r.out, /usage: node harness\/setup\.mjs/);
+});
+
+// --- Review fixes I1 and I5 ---
+
+test('lint-stories: STORY_FRONTMATTER when a list is written over several lines, which would be read as empty', () => {
+  const dir = work({ 'knowledge/user-stories/CSX-3.md': story('CSX-3', 'draft').replace('depends-on: []', 'depends-on:\n  - CSX-9\n  - CSX-1') });
+  const r = check(dir, ['lint-stories']);
+  assert.deepEqual(r.codes, ['STORY_FRONTMATTER'], r.out);
+  assert.match(r.out, /depends-on/);
+  assert.deepEqual(check(work({ 'knowledge/user-stories/CSX-3.md': story('CSX-3', 'draft').replace('entities: [book]', 'entities:\r\n- book') }), ['lint-stories']).codes, ['STORY_FRONTMATTER']);
+});
+
+test('pr: a story branch whose own story has a multi-line dependency list fails, so the blocker cannot be hidden', () => {
+  const hidden = story('CSX-1', 'ready').replace('depends-on: []', 'depends-on:\n  - CSX-3');
+  const r = pr(work({ 'memory/plans/CSX-1.md': trace({ hash: storyHash(hidden) }) }, { 'knowledge/user-stories/CSX-1.md': hidden }));
+  assert.deepEqual(r.codes, ['STORY_FRONTMATTER'], r.out);
+});
+
+test('doctor warns when the hook saw an edit call but could not read which file it changed', () => {
+  const dir = doctorRepo();
+  write(dir, '.harness/hook.log', [
+    { ts: 't', event: 'sessionStart', tool: null, decision: 'none', reason: '' },
+    { ts: 't', event: 'preToolUse', tool: 'edit', decision: 'none', reason: 'no path read from this edit call (argument keys: uri)' },
+    { ts: 't', event: 'preToolUse', tool: 'edit', decision: 'none', reason: 'no path read from this edit call (argument keys: uri)' },
+  ].map((e) => JSON.stringify(e)).join('\n'));
+  const r = check(dir, ['doctor']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.match(/^NO PATH READ: /gm)?.length, 1, r.out);
+  assert.match(r.out, /^NO PATH READ: edit \(argument keys: uri\) /m);
 });

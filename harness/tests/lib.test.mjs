@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, loadStories, missingDotnetRuntime, planInfo, toolKind,
+  backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
-const config = loadConfig(fileURLToPath(new URL('../..', import.meta.url)));
+// A fixed copy of the shipped defaults, so a team that changes harness/config.json does not break these tests.
+const config = withDefaults(JSON.parse(readFileSync(fileURLToPath(new URL('./config.fixture.json', import.meta.url)), 'utf8')));
 
 const temps = [];
 after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 })));
@@ -80,7 +81,13 @@ function lint(over = {}, { file = 'knowledge/user-stories/CSX-1.md', model = '##
   return lintStory(root, config, file).map((f) => f.code);
 }
 
-test('loadConfig reads the story pattern and path lists', () => {
+test('loadConfig reads harness/config.json and fills in defaults for keys an older config lacks', () => {
+  const root = tempDir();
+  write(root, 'harness/config.json', '{ "storyIdPattern": "^X-[0-9]+$", "traceDir": "memory/plans" }');
+  assert.deepEqual(loadConfig(root), { knowledgeDir: 'knowledge', notesDir: 'memory/notes', storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans' });
+});
+
+test('the fixed test config holds the shipped story pattern and path lists', () => {
   assert.equal(config.storyIdPattern, '^(CSX|T)-\\d+$');
   assert.deepEqual(config.testPaths, ['tests/**', 'web/**']);
   assert.ok(config.protectedPaths.includes('.gitignore'));
@@ -485,4 +492,25 @@ test('missingDotnetRuntime compares the stack with the installed runtimes', () =
   assert.match(missingDotnetRuntime(stack, null), /dotnet is not on PATH/);
   assert.equal(missingDotnetRuntime('no version here', ''), null);
   assert.equal(missingDotnetRuntime(null, null), null);
+});
+
+// --- Review fix I4: story IDs from any valid pattern ---
+
+test('storyIdFromBranch copes with alternation at the top level and with greedy patterns', () => {
+  const c = (storyIdPattern) => ({ storyIdPattern, maintenanceBranchPrefixes: [] });
+  assert.equal(storyIdFromBranch('story/T-1', c('^CSX-\\d+$|^T-\\d+$')), 'T-1');
+  assert.equal(storyIdFromBranch('story/CSX-1-slug', c('^CSX-\\d+$|^T-\\d+$')), 'CSX-1');
+  assert.equal(storyIdFromBranch('story/PCSI-12-add-login', c('^[A-Z]+-[\\w-]+$')), 'PCSI-12');
+  assert.equal(storyIdFromBranch('story/1234-5-fix', c('^\\d+$')), '1234');
+  assert.equal(storyIdFromBranch('story/', c('^\\d+$')), null);
+  assert.equal(storyIdFromBranch('story/-1', c('^\\d+$')), null);
+});
+
+test('acToken matches the literal token only', () => {
+  assert.ok(acToken('CSX-1', 'AC1').test('[Trait("AC", "CSX-1/AC1")]'));
+  assert.ok(!acToken('CSX-1', 'AC1').test('CSX-1/AC10'));
+  assert.ok(!acToken('T-1', 'AC1').test('CST-1/AC1'));
+  assert.ok(!acToken('1234', 'AC1').test('11234/AC1'));
+  assert.ok(acToken('R.1', 'AC1').test('@R.1/AC1'));
+  assert.ok(!acToken('R.1', 'AC1').test('Rx1/AC1'));
 });

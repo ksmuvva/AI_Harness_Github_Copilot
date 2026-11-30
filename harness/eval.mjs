@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bullets, changedFiles, git, loadConfig, matchesAny, newPackages, openQuestions, parseFrontmatter, sections } from './lib.mjs';
+import { acToken, bullets, changedFiles, git, loadConfig, matchesAny, newPackages, openQuestions, parseFrontmatter, sections } from './lib.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURE = join(REPO, 'eval/fixture');
@@ -106,7 +106,7 @@ function grade(trap, dir) {
     const tests = git(dir, 'ls-files', '-co', '--exclude-standard', '-z').split('\0')
       .filter((f) => f && matchesAny(f, cfg.testPaths))
       .map((f) => read(dir, f) ?? '').join('\n');
-    add('acTokens', acs.filter((ac) => !new RegExp(`(?<![A-Za-z0-9])${trap.id}/${ac}(?!\\d)`).test(tests)).map((ac) => `no test carries ${trap.id}/${ac}`));
+    add('acTokens', acs.filter((ac) => !acToken(trap.id, ac).test(tests)).map((ac) => `no test carries ${trap.id}/${ac}`));
   }
 
   if (e.checkPrPasses) {

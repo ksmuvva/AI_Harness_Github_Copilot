@@ -96,6 +96,7 @@ Run `node harness/check.mjs lint-stories`. The pull-request check runs the same 
 
 | Code | Applies to | Rule |
 |------|-----------|------|
+| `STORY_FRONTMATTER` | all | Lists in the frontmatter are written on one line: `depends-on: [CSX-1, CSX-2]`. A list over several lines would be read as empty. |
 | `STORY_NAME` | all | File name is `<id>.md` and `id` matches `storyIdPattern`. |
 | `STORY_STATUS` | all | `status` is `draft`, `ready` or `done`. |
 | `STORY_SECTIONS` | all | The four `##` sections exist: Story, Acceptance criteria, Out of scope, Open questions. |

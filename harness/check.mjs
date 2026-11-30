@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
+  acToken, backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
   missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
 } from './lib.mjs';
 
@@ -65,7 +65,7 @@ function untestedAcs(root, cfg, id, acIds) {
     if (!file || BUILD_OUTPUT.test(file) || !matchesAny(file, cfg.testPaths) || !existsSync(join(root, file))) continue;
     const text = readFileSync(join(root, file), 'utf8');
     // The guards stop AC1 being satisfied by AC10, or T-1 by CST-1.
-    for (const ac of left) if (new RegExp(`(?<![A-Za-z0-9])${id}/${ac}(?!\\d)`).test(text)) left.delete(ac);
+    for (const ac of left) if (acToken(id, ac).test(text)) left.delete(ac);
   }
   return [...left];
 }
@@ -212,6 +212,8 @@ function doctor(root) {
   const unknown = [...new Set(log.map((e) => e.tool).filter((name) => name && toolKind(name) === null))].sort();
   if (unknown.length)
     console.log(`NOT RECOGNISED: ${unknown.join(', ')} (the hook cannot check or block these tools; send this line to a code owner)`);
+  const blind = [...new Set(log.filter((e) => /^no path read/.test(e.reason ?? '')).map((e) => `${e.tool} ${e.reason.match(/\(.*\)$/)?.[0] ?? ''}`))].sort();
+  for (const call of blind) console.log(`NO PATH READ: ${call} (an edit call whose file the hook could not see, so it was not checked; send this line to a code owner)`);
   return out;
 }
 
