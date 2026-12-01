@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, toolKind, withDefaults,
+  backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, testRunState, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -86,6 +86,7 @@ test('loadConfig reads harness/config.json and fills in defaults for keys an old
   write(root, 'harness/config.json', '{ "storyIdPattern": "^X-[0-9]+$", "traceDir": "memory/plans" }');
   assert.deepEqual(loadConfig(root), {
     knowledgeDir: 'knowledge', notesDir: 'memory/notes', codePaths: ['src/**'], unitTestPaths: ['tests/*UnitTests/**'], integrationTestPaths: ['tests/*IntegrationTests/**'],
+    testCommands: ['\\bdotnet(?:\\.exe)?\\s+test\\b', '\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'],
     storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans',
   });
 });
@@ -599,4 +600,72 @@ test('storyContext cuts at the limit and says so, and returns null for a story t
   assert.ok(text.length <= 4100, String(text.length));
   assert.match(text, /\[context cut at 4000 characters\]$/);
   assert.equal(storyContext(root, config, 'CSX-404'), null);
+});
+
+// Shaped like the events.jsonl that Copilot writes and passes to agentStop as transcriptPath.
+const ev = (type, ts, data) => JSON.stringify({ type, timestamp: `2026-12-01T10:00:${String(ts).padStart(2, '0')}.000Z`, data });
+const start = (ts, id, toolName, args) => ev('tool.execution_start', ts, { toolCallId: id, toolName, arguments: args });
+const done = (ts, id, extra = {}) => ev('tool.execution_complete', ts, { toolCallId: id, success: true, ...extra });
+const productEdit = (tool, args) => String(args.path ?? '').startsWith('src/');
+const run = (...lines) => testRunState(lines.join('\n'), config, productEdit);
+
+test('testRunState: a passing test run after the last product edit', () => {
+  const s = run(
+    start(1, 'a', 'edit', { path: 'src/Api/Program.cs' }), done(2, 'a'),
+    start(3, 'b', 'powershell', { command: 'cd C:\\repo; dotnet test' }),
+    done(9, 'b', { shellExecution: { exitCode: 0 }, result: { content: 'Passed!  - Failed: 0, Passed: 3' } }),
+  );
+  assert.equal(s.lastEdit.path, 'src/Api/Program.cs');
+  assert.deepEqual([s.lastTest.command, s.lastTest.passed, s.lastTest.exitCode], ['cd C:\\repo; dotnet test', true, 0]);
+  assert.equal(s.lastToolCall, '2026-12-01T10:00:03.000Z');
+});
+
+test('testRunState: the exit code decides, not the success flag Copilot sets for every command that ran', () => {
+  const s = run(start(1, 'a', 'create', { path: 'src/A.cs' }), start(2, 'b', 'powershell', { command: 'dotnet test' }),
+    done(3, 'b', { success: true, shellExecution: { exitCode: 1 }, result: { content: 'Passed!' } }));
+  assert.equal(s.lastTest.passed, false);
+});
+
+test('testRunState: a test run before the last edit does not count', () => {
+  const s = run(start(1, 'b', 'powershell', { command: 'dotnet test' }), done(2, 'b', { shellExecution: { exitCode: 0 } }),
+    start(3, 'a', 'edit', { path: 'src/A.cs' }));
+  assert.equal(s.lastTest, null);
+  assert.equal(s.lastEdit.ts, '2026-12-01T10:00:03.000Z');
+});
+
+test('testRunState: edits outside the product paths and other commands are ignored', () => {
+  const s = run(start(1, 'a', 'edit', { path: 'memory/plans/T-1.md' }), start(2, 'b', 'powershell', { command: 'dotnet build' }),
+    start(3, 'c', 'powershell', { command: 'git commit -m "dotnet test later"' }));
+  assert.equal(s.lastEdit, null);
+  assert.equal(s.lastTest, null);
+});
+
+test('testRunState: no exit code falls back to the output, and no result at all is unknown', () => {
+  const failed = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), start(2, 'b', 'powershell', { command: 'dotnet test' }),
+    done(3, 'b', { result: { content: 'error CS0246: The type could not be found' } }));
+  assert.equal(failed.lastTest.passed, false);
+  const passed = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), start(2, 'b', 'powershell', { command: 'dotnet test' }),
+    done(3, 'b', { result: { content: 'Passed!  - Failed: 0' } }));
+  assert.equal(passed.lastTest.passed, true);
+  const running = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), start(2, 'b', 'powershell', { command: 'dotnet test', mode: 'async' }));
+  assert.equal(running.lastTest.passed, null);
+});
+
+test('testRunState: a call that never ran (denied by the user or a hook) is ignored, edit or test run', () => {
+  const denied = { success: false, error: { message: 'The user rejected this tool call.', code: 'denied' } };
+  // Seen live: a later test run the user skipped must not hide the passing run before it.
+  const skipped = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), done(1, 'a'),
+    start(2, 'b', 'powershell', { command: 'dotnet test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }),
+    start(4, 'c', 'powershell', { command: 'dotnet test 2>&1' }), done(5, 'c', denied));
+  assert.deepEqual([skipped.lastTest.command, skipped.lastTest.passed], ['dotnet test', true]);
+  const hookDenied = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), done(2, 'a', { success: false, error: { code: 'failure', message: 'Denied by preToolUse hook' } }));
+  assert.equal(hookDenied.lastEdit, null);
+});
+
+test('testRunState: npm test and playwright count as test runs; broken lines are skipped', () => {
+  const s = run('not json', start(1, 'a', 'edit', { path: 'src/A.cs' }), '{"type":',
+    start(2, 'b', 'powershell', { command: 'npx playwright test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }));
+  assert.equal(s.lastTest.command, 'npx playwright test');
+  assert.equal(run(start(1, 'b', 'bash', { command: 'npm --prefix web test' })).lastTest, null, 'only "npm test" and "npm run test"');
+  assert.equal(run(start(1, 'b', 'bash', { command: 'npm run test' })).lastTest.command, 'npm run test');
 });

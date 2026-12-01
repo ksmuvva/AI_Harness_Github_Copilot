@@ -154,8 +154,8 @@ test('the README is short and leads with set-up, the settings to change, the che
     'choose **Copilot**', 'Manual permissions', 'Editor preview features', 'Copilot Agent Mode in IDE Chat',
     'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
     'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
-    // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are three entries.
-    '14 skills under **Workspace**', 'Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use',
+    // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are five entries.
+    '14 skills under **Workspace**', 'Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use, Stop',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
   assert.doesNotMatch(text + read('docs/harness.md'), /no live (Copilot chat|session) has/i, 'a live session has been run; say what it proved');
   // Four of the five settings once listed are VS Code 1.148 defaults; asking developers to paste them only confused them.
@@ -299,7 +299,7 @@ test('the story skills start from the context command, and the reference names i
     assert.ok(read(`.github/skills/${file}/SKILL.md`).includes('node harness/check.mjs context <ID>'), `${file}: the context command`);
   assert.match(read('.github/skills/plan-story/SKILL.md'), /six commands and no others: `lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`/);
   const reference = read('docs/harness.md');
-  for (const needed of ['**`userPromptSubmitted`**', '`context <ID>`', 'hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse'])
+  for (const needed of ['**`userPromptSubmitted`**', '`context <ID>`', 'hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse, agentStop', '**`agentStop`**'])
     assert.ok(reference.includes(needed), `docs/harness.md: ${needed}`);
 });
 

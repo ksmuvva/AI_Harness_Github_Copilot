@@ -79,7 +79,7 @@ For a repository hosted on Azure DevOps, use [docs/azure-devops.md](docs/azure-d
 
 ## 3. Check it works
 
-1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under **Workspace** in Skills, and four hooks from `harness.json` under Hooks (Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use), none with a **Won't run** badge. Instructions, skills and MCP servers from your own VS Code profile are listed too; none of them comes from this repository. Where MCP is not allowed, MCP Servers must be empty.
+1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under **Workspace** in Skills, and five hooks from `harness.json` under Hooks (Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use, Stop), none with a **Won't run** badge. Instructions, skills and MCP servers from your own VS Code profile are listed too; none of them comes from this repository. Where MCP is not allowed, MCP Servers must be empty.
 2. Delete `.harness/hook.log` if it exists. Start a new chat and send: `Read README.md and tell me its title`
 3. In a terminal at the repository root, run:
 
@@ -123,4 +123,4 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 - [docs/azure-devops.md](docs/azure-devops.md): the pipeline and branch policy for a repository on Azure DevOps.
 - [knowledge/README.md](knowledge/README.md) and [memory/README.md](memory/README.md): what goes in those folders. Attribution for the working rules: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Proven in live Copilot chats (VS Code 1.148, Windows, Claude Haiku 4.5, 30 November 2026): sections 1 to 3 above, all three hooks, every denial, a blocked story, and a whole story planned, built, reviewed and changed with the eight story skills. Not yet proven live: the six technology skills on a real build, macOS, and other models. For those, rely on the pull-request check.
+Proven in live Copilot chats (VS Code 1.148, Windows, Claude Haiku 4.5, 30 November 2026): sections 1 to 3 above, the Session Start, Pre-Tool Use and Post-Tool Use hooks, every denial, a blocked story, and a whole story planned, built, reviewed and changed with the eight story skills. On 1 December 2026: the User Prompt Submit hook (Copilot answered a story's acceptance criteria from it without reading a file) and the Stop hook (Copilot said it was done without running a test; the hook sent it back, it ran `dotnet test`, and the hook let it finish once a run after the edit passed). Not yet proven live: the six technology skills on a real build, macOS, and other models. For those, rely on the pull-request check.

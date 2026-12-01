@@ -13,6 +13,8 @@ export const withDefaults = (config) => ({
   codePaths: ['src/**'],
   unitTestPaths: ['tests/*UnitTests/**'],
   integrationTestPaths: ['tests/*IntegrationTests/**'],
+  // Shell commands that count as a test run for the agentStop hook (regular expressions, case-insensitive).
+  testCommands: ['\\bdotnet(?:\\.exe)?\\s+test\\b', '\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'],
   ...config,
 });
 
@@ -572,4 +574,100 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
   }
   const text = lines.join('\n').trim();
   return text.length > limit ? `${text.slice(0, limit)}\n[context cut at ${limit} characters]` : text;
+}
+
+export const BUILD_OUTPUT = /(^|\/)(bin|obj|node_modules)\//;
+
+// What a Copilot session transcript (events.jsonl, the agentStop transcriptPath) says about testing:
+// the last product edit, the last test run after it, and when the last tool call started.
+// isProductEdit(toolName, args) decides which edit calls count. The format is Copilot's own and undocumented,
+// so every field is read defensively; a line that does not parse is skipped.
+export function testRunState(eventsText, config, isProductEdit) {
+  const tests = config.testCommands.map((re) => new RegExp(re, 'i'));
+  const commandOf = (args) => ['command', 'cmd', 'script', 'input'].map((k) => args?.[k]).filter((v) => typeof v === 'string').join('\n');
+  const starts = new Map();
+  const edits = new Map();
+  const results = new Map();
+  let lastToolCall = null;
+  for (const line of String(eventsText ?? '').split('\n')) {
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const id = e?.data?.toolCallId;
+    if (!id) continue;
+    if (e.type === 'tool.execution_complete') results.set(id, e.data);
+    if (e.type !== 'tool.execution_start') continue;
+    const tool = String(e.data.toolName ?? '');
+    const args = e.data.arguments ?? {};
+    lastToolCall = e.timestamp;
+    const kind = toolKind(tool);
+    if (kind === 'edit' && isProductEdit(tool, args)) edits.set(id, { ts: e.timestamp, path: String(args.path ?? args.file_path ?? args.filePath ?? '') });
+    // Quoted text is dropped first, so a commit message that mentions dotnet test is not a test run.
+    const command = commandOf(args);
+    if (kind === 'shell' && tests.some((re) => re.test(command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'))))
+      starts.set(id, { ts: e.timestamp, command });
+  }
+  // A call Copilot records as not run (denied by the user or by a hook) changed nothing and tested nothing.
+  // A test run that failed still ran: Copilot sets success: true for it and only the exit code tells.
+  const ran = (id) => results.get(id)?.success !== false;
+  let lastEdit = null;
+  for (const [id, edit] of edits) if (ran(id) && (!lastEdit || Date.parse(edit.ts) >= Date.parse(lastEdit.ts))) lastEdit = edit;
+  let lastTest = null;
+  for (const [id, run] of starts) {
+    if (!ran(id)) continue;
+    if (lastEdit && Date.parse(run.ts) <= Date.parse(lastEdit.ts)) continue;
+    if (lastTest && Date.parse(run.ts) < Date.parse(lastTest.ts)) continue;
+    const r = results.get(id);
+    const exitCode = r?.shellExecution?.exitCode;
+    const text = String(r?.result?.content ?? r?.error?.message ?? '');
+    // Copilot marks every command that ran as success; only the exit code (or, without one, the output) says whether tests passed.
+    let passed = null;
+    if (typeof exitCode === 'number') passed = exitCode === 0;
+    else if (/\bFailed!|Build FAILED|\berror [A-Z]+\d+\b|\bfailed: [1-9]/.test(text)) passed = false;
+    else if (/\bPassed!/.test(text)) passed = true;
+    lastTest = { ...run, exitCode: typeof exitCode === 'number' ? exitCode : null, passed };
+  }
+  return { lastEdit, lastTest, lastToolCall };
+}
+
+// The acceptance criteria of a story that no test file names with its token, e.g. T-1/AC2.
+function untestedAcs(root, config, id, acIds) {
+  const left = new Set(acIds);
+  // Tracked plus untracked-but-not-ignored, so an old test report or other ignored artefact cannot satisfy an AC.
+  for (const file of git(root, 'ls-files', '-co', '--exclude-standard', '-z').split('\0')) {
+    if (!left.size) break;
+    if (!file || BUILD_OUTPUT.test(file) || !matchesAny(file, config.testPaths) || !existsSync(join(root, file))) continue;
+    const text = readFileSync(join(root, file), 'utf8');
+    // The guards stop AC1 being satisfied by AC10, or T-1 by CST-1.
+    for (const ac of left) if (acToken(id, ac).test(text)) left.delete(ac);
+  }
+  return [...left];
+}
+
+// TESTS_MISSING and AC_UNTESTED for a story, given the files changed on its branch.
+// Shared by `check.mjs pr` and the agentStop hook.
+export function testFindings(root, config, id, files) {
+  const out = [];
+  const add = (code, message) => out.push({ code, message });
+  const storyFile = join(root, config.storyDir, `${id}.md`);
+  const body = existsSync(storyFile) ? parseFrontmatter(readFileSync(storyFile, 'utf8')).body : '';
+  const acIds = bullets(sections(body)['acceptance criteria']).map((b) => b.match(/^\*\*(AC\d+)\*\*/)?.[1]).filter(Boolean);
+  const plan = planInfo(root, config, id);
+  const traceFile = `${config.traceDir}/${id}.md`;
+  // Every change under the code paths comes with both kinds of test. A deleted test does not count.
+  // The plan may waive the unit tests ("unit-tests: none") where there is no logic to call on its own; the reviewer sees it.
+  if (files.some((f) => matchesAny(f, config.codePaths))) {
+    const changed = (globs) => files.some((f) => matchesAny(f, globs) && existsSync(join(root, f)));
+    const code = config.codePaths.join(', ');
+    if (plan?.unitTests !== 'none' && !changed(config.unitTestPaths))
+      add('TESTS_MISSING', `code under ${code} changed but no unit test changed under ${config.unitTestPaths.join(', ')}; add unit tests for the logic, or, if the change has no logic that can be called on its own, set "unit-tests: none" in ${traceFile} and say why in its plan table`);
+    if (!changed(config.integrationTestPaths))
+      add('TESTS_MISSING', `code under ${code} changed but no integration test changed under ${config.integrationTestPaths.join(', ')}; add an integration test for each acceptance criterion`);
+  }
+  for (const ac of untestedAcs(root, config, id, acIds))
+    add('AC_UNTESTED', `no test under ${config.testPaths.join(', ')} carries the token ${id}/${ac}`);
+  return out;
 }

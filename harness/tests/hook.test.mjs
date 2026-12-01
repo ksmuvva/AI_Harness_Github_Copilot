@@ -441,9 +441,10 @@ test('sessionStart cuts very large notes and says so', () => {
   assert.match(text, /\[notes cut\]/);
 });
 
-test('hooks/harness.json wires sessionStart, userPromptSubmitted, preToolUse and postToolUse to the hook script', () => {
+test('hooks/harness.json wires sessionStart, userPromptSubmitted, preToolUse, postToolUse and agentStop to the hook script', () => {
   const cfg = JSON.parse(readFileSync(join(HARNESS, '..', '.github', 'hooks', 'harness.json'), 'utf8'));
-  for (const event of ['sessionStart', 'userPromptSubmitted', 'preToolUse', 'postToolUse'])
+  assert.deepEqual(Object.keys(cfg.hooks), ['sessionStart', 'userPromptSubmitted', 'preToolUse', 'postToolUse', 'agentStop']);
+  for (const event of Object.keys(cfg.hooks))
     assert.equal(cfg.hooks[event][0].command, `node harness/hook.mjs ${event}`);
 });
 
@@ -525,4 +526,95 @@ test('userPromptSubmitted falls back to the story branch, and adds nothing when 
 test('userPromptSubmitted reads only whole story IDs', () => {
   checkout('main');
   assert.deepEqual(prompt('PCSX-1 and CSX-1000 are not stories here'), {});
+});
+
+// --- agentStop: the test gate ---
+
+// A transcript shaped like Copilot's events.jsonl: [seconds, kind, ...] rows become tool start/complete events.
+function transcript(dir, rows) {
+  const at = (s) => `2026-12-01T10:00:${String(s).padStart(2, '0')}.000Z`;
+  const lines = [];
+  rows.forEach(([s, kind, arg, exitCode], i) => {
+    const id = `call-${i}`;
+    const [toolName, args] = kind === 'edit' ? ['edit', { path: arg }] : ['powershell', { command: arg }];
+    lines.push(JSON.stringify({ type: 'tool.execution_start', timestamp: at(s), data: { toolCallId: id, toolName, arguments: args } }));
+    if (exitCode !== undefined)
+      lines.push(JSON.stringify({ type: 'tool.execution_complete', timestamp: at(s + 1), data: { toolCallId: id, success: true, shellExecution: { exitCode } } }));
+  });
+  const file = join(dir, '.harness', 'events.jsonl');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${lines.join('\n')}\n`);
+  return file;
+}
+const stopAt = (dir, transcriptPath, extra = {}) =>
+  hookAt(dir, 'agentStop', JSON.stringify({ transcriptPath, stopReason: 'end_turn', stop_hook_active: false, ...extra }));
+const logOf = (dir) => readFileSync(join(dir, LOG), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
+
+// CSX-1 on its story branch, with a code change and both kinds of test, so only the test run decides.
+function builtStory() {
+  const r = freshRepo();
+  git(r.dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  r.put('src/Api/Books.cs', '// code\n');
+  r.put('tests/Api.UnitTests/BooksTests.cs', '// unit\n');
+  r.put('tests/Api.IntegrationTests/BooksApiTests.cs', '// integration\n');
+  return r;
+}
+
+test('agentStop lets Copilot stop when the tests ran green after the last product edit', () => {
+  const { dir } = builtStory();
+  const t = transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [3, 'shell', 'dotnet test', 0]]);
+  assert.deepEqual(stopAt(dir, t), {});
+  assert.deepEqual([logOf(dir).event, logOf(dir).decision], ['agentStop', 'pass']);
+});
+
+test('agentStop blocks when no test ran after the last product edit, or the last run failed', () => {
+  const { dir } = builtStory();
+  const none = stopAt(dir, transcript(dir, [[1, 'shell', 'dotnet test', 0], [3, 'edit', 'src/Api/Books.cs']]));
+  assert.equal(none.decision, 'block');
+  assert.match(none.reason, /No test ran after your last change to src\/Api\/Books\.cs/);
+  assert.match(none.reason, /If you cannot make it pass, stop and tell the user why\.$/);
+  // Seen live: with the tests in place, "write the missing tests" sent Copilot hunting for tests that were not missing.
+  assert.doesNotMatch(none.reason, /missing/i);
+  assert.equal(logOf(dir).decision, 'block');
+  const failed = stopAt(dir, transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [3, 'shell', 'dotnet test', 1]]));
+  assert.match(failed.reason, /The last test run failed \(dotnet test, exit code 1\)/);
+  const unknown = stopAt(dir, transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [3, 'shell', 'dotnet test']]));
+  assert.match(unknown.reason, /result of the last test run \(dotnet test\) cannot be seen/);
+});
+
+test('agentStop blocks when code changed without unit or integration tests, and names an untested acceptance criterion', () => {
+  const { dir, put } = freshRepo();
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  put('knowledge/user-stories/CSX-1.md', `${dependsOn(story('CSX-1', 'ready'), ['T-1'])}\n## Acceptance criteria\n- **AC1** Given x, when y, then z.\n`);
+  put('src/Api/Books.cs', '// code\n');
+  const out = stopAt(dir, transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [3, 'shell', 'dotnet test', 0]]));
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /TESTS_MISSING code under src\/\*\* changed but no unit test changed/);
+  assert.match(out.reason, /TESTS_MISSING code under src\/\*\* changed but no integration test changed/);
+  assert.match(out.reason, /AC_UNTESTED no test under tests\/\*\*, web\/\*\* carries the token CSX-1\/AC1/);
+  assert.match(out.reason, /Write the tests the FAIL lines ask for, run them/);
+});
+
+test('agentStop stays quiet off a story branch, without a product edit in this chat, and when the transcript cannot be read', () => {
+  const { dir } = builtStory();
+  assert.deepEqual(stopAt(dir, transcript(dir, [[1, 'edit', 'memory/plans/CSX-1.md']])), {});
+  assert.equal(logOf(dir).decision, 'none');
+  assert.deepEqual(stopAt(dir, join(dir, 'no-such-file.jsonl')), {});
+  assert.match(logOf(dir).reason, /^transcript not readable/);
+  assert.deepEqual(stopAt(dir, undefined), {});
+  git(dir, 'checkout', '-q', '-b', 'harness/tidy');
+  assert.deepEqual(stopAt(dir, transcript(dir, [[1, 'edit', 'src/Api/Books.cs']])), {});
+});
+
+test('agentStop lets a blocked Copilot stop when it made no tool call since the block, and blocks again when it did', () => {
+  const { dir } = builtStory();
+  const t = transcript(dir, [[1, 'edit', 'src/Api/Books.cs']]);
+  assert.equal(stopAt(dir, t).decision, 'block');
+  // Copilot answered the block without calling a tool: it gave up and told the user why.
+  assert.deepEqual(stopAt(dir, t, { stop_hook_active: true }), {});
+  assert.match(logOf(dir).reason, /^no tool call since the last block/);
+  // A tool call after the block, still without a test run: block again.
+  const later = transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [58, 'shell', 'dotnet build', 0]]);
+  writeFileSync(join(dir, LOG), `${JSON.stringify({ ts: '2026-12-01T10:00:30.000Z', event: 'agentStop', tool: null, decision: 'block', reason: 'x' })}\n`);
+  assert.equal(stopAt(dir, later, { stop_hook_active: true }).decision, 'block');
 });
