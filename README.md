@@ -28,38 +28,24 @@ Once per laptop, macOS or Windows. About ten minutes.
 
 ### 2.1 VS Code: User settings
 
-Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac) > **Preferences: Open User Settings (JSON)**. Add these keys inside the outer braces. They must be in **User** settings: Copilot does not take them from the repository's `.vscode/settings.json`.
+One setting. Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac) > **Preferences: Open User Settings (JSON)**. Add this line straight after the opening brace `{`, then save:
 
 ```json
-{
-  "chat.useHooks": true,
-  "chat.hooks.showWarnings": true,
-  "chat.tools.global.autoApprove": false,
-  "chat.defaultConfiguration": { "mode": "interactive", "approvals": "manual" },
-  "chat.tools.edits.autoApprove": {
-    "**/knowledge/**": false,
-    "**/.github/**": false,
-    "**/harness/**": false
-  }
-}
+"chat.hooks.showWarnings": true,
 ```
 
-| Setting | Why |
-|---------|-----|
-| `chat.useHooks` | Lets Copilot run the harness hooks. |
-| `chat.hooks.showWarnings` | Shows hook errors in the chat. Without it a broken hook is silent. |
-| `chat.tools.global.autoApprove` | `false` keeps Copilot asking before it runs a tool. |
-| `chat.defaultConfiguration` | Starts every chat in the normal mode with manual approvals. |
-| `chat.tools.edits.autoApprove` | Asks you before Copilot saves an edit under the protected folders. |
+It shows harness hook errors in the chat; without it a broken hook is silent.
+
+Everything else the harness relies on is already the default in VS Code 1.148: hooks on (`chat.useHooks`), global auto-approve off (`chat.tools.global.autoApprove`), and new chats in Interactive mode with Manual permissions. If you changed any of these before, set them back.
 
 ### 2.2 VS Code: every new chat
 
-| Control in the chat input | Set it to |
-|---------------------------|-----------|
-| **Session Target** | **Copilot**. Not **Local**: it does not run the hooks. |
-| Permissions | **Manual permissions**. **Assisted permissions** is acceptable. Never **Allow all**. |
-| Mode | Anything except **Autopilot**. |
-| Agent | Nothing to choose. |
+| Below the chat box | Keep it on |
+|--------------------|------------|
+| The label a new chat shows | **Copilot**. If it shows anything else, click it and choose **Copilot**: only Copilot runs the hooks. |
+| Permissions (after your first message) | **Manual permissions**. Never **Allow all**. |
+| Mode (after your first message) | **Interactive**. Never **Autopilot**. |
+| The **Agent** picker in the chat box | Leave it as it is. |
 
 When Copilot asks to run a command, choose **Allow Once**. Start a new chat after you change a setting or a file under `.github/`.
 
