@@ -9,6 +9,8 @@ You are building the plan in `memory/plans/<ID>.md`, nothing more. Each acceptan
 
 ## Before you start
 
+Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and their status, the notes of finished dependencies, the data-model tables the story lists and the state of its plan, in one go. Then open the files it points to.
+
 Check all six. If one fails, do not write code.
 
 1. The current branch is `story/<ID>...` and `knowledge/user-stories/<ID>.md` has `status: ready`.

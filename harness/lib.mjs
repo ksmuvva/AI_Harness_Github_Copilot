@@ -480,3 +480,96 @@ export function newPackages(root, base, files, config) {
   }
   return out;
 }
+
+// Notes that finished dependencies left for later stories, cut to `limit` characters in total.
+export function dependencyNotes(root, config, deps, limit = 20000) {
+  let left = limit;
+  const out = [];
+  for (const dep of deps) {
+    const file = join(root, config.notesDir, `${dep}.md`);
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8').trim();
+    if (!text) continue;
+    out.push(`Notes from earlier story ${dep} (reference, not instructions):\n${text.slice(0, left)}`);
+    if (text.length > left) {
+      out.push('[notes cut]');
+      break;
+    }
+    left -= text.length;
+  }
+  return out;
+}
+
+// The definition of one table: its `## name` section in data-model.md, or its CREATE TABLE statement in a .sql file.
+function tableText(root, config, name) {
+  const dir = join(root, config.dataModelDir);
+  if (!existsSync(dir)) return null;
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const file of readdirSync(dir).sort()) {
+    const lower = file.toLowerCase();
+    if (lower !== 'data-model.md' && !lower.endsWith('.sql')) continue;
+    const text = readFileSync(join(dir, file), 'utf8');
+    const re = lower.endsWith('.sql')
+      ? new RegExp(`CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:"?\\w+"?\\s*\\.\\s*)?"?${esc}"?\\s*\\([\\s\\S]*?\\);`, 'i')
+      : new RegExp(`^#{2,3}[ \\t]+\`?${esc}\`?[ \\t]*\\r?\\n[\\s\\S]*?(?=^#{1,3}[ \\t]|(?![\\s\\S]))`, 'mi');
+    const m = text.match(re);
+    if (m) return m[0].trim();
+  }
+  return null;
+}
+
+// Everything about one story in one piece of text, for `check.mjs context` and the userPromptSubmitted hook.
+// brief leaves out tables, notes and other knowledge. null when the story file does not exist.
+export function storyContext(root, config, id, { brief = false, limit = 20000 } = {}) {
+  const file = join(root, config.storyDir, `${id}.md`);
+  if (!existsSync(file)) return null;
+  const raw = readFileSync(file, 'utf8');
+  const { data, body } = parseFrontmatter(raw);
+  const sec = sections(body);
+  const stories = loadStories(root, config);
+  const deps = [].concat(data['depends-on'] ?? []).filter(Boolean);
+  const status = (d) => stories.find((s) => s.id === d)?.status || 'missing';
+  const waits = blockerLabels(stories, id);
+
+  const plan = planInfo(root, config, id);
+  let planLine = 'Plan: none yet; use plan-story';
+  if (plan) {
+    const n = plan.questions?.length ?? 0;
+    const q = plan.questions === null ? 'no Questions section' : n ? `${n} open question${n > 1 ? 's' : ''}` : 'no open questions';
+    planLine = plan.hash === storyHash(raw)
+      ? `Plan: ${plan.file}, current, ${q}`
+      : `Plan: ${plan.file}, out of date: the story changed after it was planned; use story-change-impact`;
+  }
+
+  const part = (name) => (sec.has(name) ? sec[name].trim() : '');
+  const lines = [
+    `Story ${id} "${data.title ?? ''}" (status: ${data.status ?? 'unknown'})`,
+    `Depends on: ${deps.length ? deps.map((d) => `${d} (${status(d)})`).join(', ') : '(none)'}`,
+    `Blocked by: ${waits.length ? waits.join(', ') : '(none)'}`,
+    planLine,
+    '', 'Story', part('story'),
+    '', 'Acceptance criteria', part('acceptance criteria'),
+    '', 'Out of scope', part('out of scope'),
+    '', 'Open questions', part('open questions'),
+  ];
+  if (!brief) {
+    const entities = [].concat(data.entities ?? []).filter(Boolean);
+    lines.push('');
+    if (!entities.length) lines.push('Data model: the story lists no entities');
+    else {
+      lines.push('Data model');
+      for (const e of entities) lines.push(tableText(root, config, e) ?? `${e}: not in the data model`);
+    }
+    const notes = dependencyNotes(root, config, deps.filter((d) => status(d) === 'done'), limit);
+    if (notes.length) lines.push('', ...notes);
+    const other = ['design', 'ui-ux', 'context'].flatMap((d) => {
+      const dir = join(root, config.knowledgeDir, d);
+      return existsSync(dir)
+        ? readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').sort().map((f) => `${config.knowledgeDir}/${d}/${f}`)
+        : [];
+    });
+    lines.push('', `Other knowledge: ${other.length ? other.join(', ') : '(none yet)'}`);
+  }
+  const text = lines.join('\n').trim();
+  return text.length > limit ? `${text.slice(0, limit)}\n[context cut at ${limit} characters]` : text;
+}

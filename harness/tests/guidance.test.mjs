@@ -155,7 +155,7 @@ test('the README is short and leads with set-up, the settings to change, the che
     'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
     'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
     // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are three entries.
-    '14 skills under **Workspace**', 'Session Start, Pre-Tool Use, Post-Tool Use',
+    '14 skills under **Workspace**', 'Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
   assert.doesNotMatch(text + read('docs/harness.md'), /no live (Copilot chat|session) has/i, 'a live session has been run; say what it proved');
   // Four of the five settings once listed are VS Code 1.148 defaults; asking developers to paste them only confused them.
@@ -276,7 +276,7 @@ test('the eval fixture has a unit-test project and an integration-test project',
 test('the skills carry the corrections from the live run', () => {
   const plan = read('.github/skills/plan-story/SKILL.md');
   assert.match(plan, /never `harness\/config\.json`/, 'plan-story: config.json is not a source');
-  assert.match(plan, /`lint-stories`, `backlog`, `hash`, `pr` and `doctor`/, 'plan-story: the commands that exist');
+  assert.match(plan, /`lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`/, 'plan-story: the commands that exist');
   assert.match(plan, /Do not copy a name from an example/, 'plan-story: names the knowledge does not give');
 
   const build = read('.github/skills/implement-story/SKILL.md');
@@ -292,6 +292,15 @@ test('the skills carry the corrections from the live run', () => {
   assert.match(review, /Assert\.True\(true\)/);
   assert.match(review, /never recommend another format/, 'review-story: the AC token format is fixed');
   assert.match(review, /quote it from `\.github\/copilot-instructions\.md`/, 'review-story: cite rules by their text');
+});
+
+test('the story skills start from the context command, and the reference names it and the per-message hook', () => {
+  for (const file of ['plan-story', 'implement-story', 'review-story', 'story-change-impact'])
+    assert.ok(read(`.github/skills/${file}/SKILL.md`).includes('node harness/check.mjs context <ID>'), `${file}: the context command`);
+  assert.match(read('.github/skills/plan-story/SKILL.md'), /six commands and no others: `lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`/);
+  const reference = read('docs/harness.md');
+  for (const needed of ['**`userPromptSubmitted`**', '`context <ID>`', 'hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse'])
+    assert.ok(reference.includes(needed), `docs/harness.md: ${needed}`);
 });
 
 test('the reference and the README say what the live run proved', () => {

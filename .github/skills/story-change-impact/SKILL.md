@@ -13,6 +13,8 @@ You never edit the story file. It changes on a maintenance branch and reaches th
 
 ## 1. Confirm there is a change
 
+Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and their status, the notes of finished dependencies, the data-model tables the story lists and the state of its plan, in one go. Then open the files it points to.
+
 Run `node harness/check.mjs hash <ID>` and compare it with `story-hash` in `memory/plans/<ID>.md`. If they match, the story did not change; say so and stop. A question answered by a data-model, context or allow-list change is handled in `plan-story`, "When a question is answered".
 
 Then run the gate from `plan-story`: the story must still be `ready` and pass `node harness/check.mjs lint-stories`. If it is now `draft`, stop and tell the user; change nothing.

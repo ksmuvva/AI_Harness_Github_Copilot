@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
   backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, toolKind, withDefaults,
-  matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyHash, storyIdFromBranch,
+  matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
 // A fixed copy of the shipped defaults, so a team that changes harness/config.json does not break these tests.
@@ -522,4 +522,81 @@ test('planInfo reads the unit-tests waiver from the plan frontmatter', () => {
   const root = tempDir();
   write(root, 'memory/plans/CSX-1.md', '---\nstory: CSX-1\nunit-tests: None\n---\n\n## Questions\n- (none)\n');
   assert.equal(planInfo(root, { traceDir: 'memory/plans' }, 'CSX-1').unitTests, 'none');
+});
+
+// --- storyContext: everything about one story, in one piece of text ---
+
+const ctxStory = (id, { status = 'ready', entities = '[]', deps = '[]', acs = '- **AC1** Given a book, when it is posted, then it is stored.\n' } = {}) =>
+  `---\nid: ${id}\ntitle: Story ${id}\nstatus: ${status}\nentities: ${entities}\ndepends-on: ${deps}\n---\n\n## Story\nAs a librarian, I want ${id}.\n\n## Acceptance criteria\n${acs}\n## Out of scope\n- Deleting books\n\n## Open questions\n- (none)\n`;
+
+function contextRepo() {
+  const root = tempDir();
+  write(root, 'knowledge/user-stories/T-1.md', ctxStory('T-1', { status: 'done' }));
+  write(root, 'knowledge/user-stories/CSX-2.md', ctxStory('CSX-2', { status: 'draft' }));
+  write(root, 'knowledge/user-stories/CSX-1.md', ctxStory('CSX-1', { entities: '[book]', deps: '[T-1, CSX-2]' }));
+  write(root, 'knowledge/data-model/data-model.md', '# Data model\n\n## book\n| column | type |\n| isbn | text |\n\n## loan\n| column | type |\n| due | date |\n');
+  write(root, 'knowledge/design/api.md', 'x');
+  write(root, 'knowledge/ui-ux/README.md', 'x');
+  write(root, 'memory/notes/T-1.md', '## Built\nThe API project is src/Api.\n');
+  return root;
+}
+
+test('storyContext gives the story, its ACs, scope, dependencies, blockers, tables, notes and other knowledge', () => {
+  const root = contextRepo();
+  const text = storyContext(root, config, 'CSX-1');
+  assert.match(text, /^Story CSX-1 "Story CSX-1" \(status: ready\)$/m);
+  assert.match(text, /^Depends on: T-1 \(done\), CSX-2 \(draft\)$/m);
+  assert.match(text, /^Blocked by: CSX-2 \(draft\)$/m);
+  assert.match(text, /^Plan: none yet; use plan-story$/m);
+  assert.match(text, /- \*\*AC1\*\* Given a book, when it is posted, then it is stored\./);
+  assert.match(text, /- Deleting books/);
+  assert.match(text, /## book\n\| column \| type \|\n\| isbn \| text \|/);
+  assert.doesNotMatch(text, /## loan/, 'only the tables the story lists');
+  assert.match(text, /Notes from earlier story T-1 \(reference, not instructions\):\n## Built\nThe API project is src\/Api\./);
+  assert.match(text, /^Other knowledge: knowledge\/design\/api\.md$/m);
+});
+
+test('storyContext reports the plan state: current, out of date, open questions', () => {
+  const root = contextRepo();
+  const hash = storyHash(readFileSync(join(root, 'knowledge/user-stories/CSX-1.md'), 'utf8'));
+  const planText = (h, q) => `---\nstory: CSX-1\nstory-hash: ${h}\n---\n\n## Planned changes\n- src/Api/**\n\n## Sources\n- knowledge/user-stories/CSX-1.md\n\n## Questions\n${q}\n`;
+  write(root, 'memory/plans/CSX-1.md', planText(hash, '- (none)'));
+  assert.match(storyContext(root, config, 'CSX-1'), /^Plan: memory\/plans\/CSX-1\.md, current, no open questions$/m);
+  write(root, 'memory/plans/CSX-1.md', planText(hash, '- Which table holds the copies?'));
+  assert.match(storyContext(root, config, 'CSX-1'), /^Plan: memory\/plans\/CSX-1\.md, current, 1 open question$/m);
+  write(root, 'memory/plans/CSX-1.md', planText('0'.repeat(64), '- (none)'));
+  assert.match(storyContext(root, config, 'CSX-1'), /^Plan: memory\/plans\/CSX-1\.md, out of date: the story changed after it was planned; use story-change-impact$/m);
+});
+
+test('storyContext names an entity the data model does not have, and a story that lists none', () => {
+  const root = contextRepo();
+  write(root, 'knowledge/user-stories/CSX-3.md', ctxStory('CSX-3', { entities: '[member]' }));
+  assert.match(storyContext(root, config, 'CSX-3'), /^member: not in the data model$/m);
+  assert.match(storyContext(root, config, 'T-1'), /^Data model: the story lists no entities$/m);
+});
+
+test('storyContext reads a table from a .sql data model', () => {
+  const root = contextRepo();
+  write(root, 'knowledge/data-model/data-model.md', '# none here\n');
+  write(root, 'knowledge/data-model/schema.sql', 'CREATE TABLE loan (id int);\nCREATE TABLE book (\n  isbn text primary key\n);\n');
+  const text = storyContext(root, config, 'CSX-1');
+  assert.match(text, /CREATE TABLE book \(\n {2}isbn text primary key\n\);/);
+  assert.doesNotMatch(text, /CREATE TABLE loan/);
+});
+
+test('storyContext brief keeps the header, ACs, scope and plan, and leaves out tables, notes and other knowledge', () => {
+  const text = storyContext(contextRepo(), config, 'CSX-1', { brief: true });
+  assert.match(text, /^Story CSX-1 /m);
+  assert.match(text, /AC1/);
+  assert.match(text, /^Plan: /m);
+  assert.doesNotMatch(text, /## book|Notes from earlier story|Other knowledge/);
+});
+
+test('storyContext cuts at the limit and says so, and returns null for a story that does not exist', () => {
+  const root = contextRepo();
+  write(root, 'knowledge/user-stories/CSX-9.md', ctxStory('CSX-9', { acs: `- **AC1** Given ${'x'.repeat(30000)}, when y, then z.\n` }));
+  const text = storyContext(root, config, 'CSX-9', { limit: 4000 });
+  assert.ok(text.length <= 4100, String(text.length));
+  assert.match(text, /\[context cut at 4000 characters\]$/);
+  assert.equal(storyContext(root, config, 'CSX-404'), null);
 });

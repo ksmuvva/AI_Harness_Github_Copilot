@@ -441,9 +441,9 @@ test('sessionStart cuts very large notes and says so', () => {
   assert.match(text, /\[notes cut\]/);
 });
 
-test('hooks/harness.json wires sessionStart, preToolUse and postToolUse to the hook script', () => {
+test('hooks/harness.json wires sessionStart, userPromptSubmitted, preToolUse and postToolUse to the hook script', () => {
   const cfg = JSON.parse(readFileSync(join(HARNESS, '..', '.github', 'hooks', 'harness.json'), 'utf8'));
-  for (const event of ['sessionStart', 'preToolUse', 'postToolUse'])
+  for (const event of ['sessionStart', 'userPromptSubmitted', 'preToolUse', 'postToolUse'])
     assert.equal(cfg.hooks[event][0].command, `node harness/hook.mjs ${event}`);
 });
 
@@ -495,4 +495,34 @@ test('sessionStart says the terminal is PowerShell on Windows, and nothing about
   const text = hook('sessionStart', '{}').additionalContext;
   assert.equal(/PowerShell/.test(text), process.platform === 'win32');
   if (process.platform === 'win32') assert.match(text, /tail, head and grep/);
+});
+
+// --- userPromptSubmitted: the story in play comes with every message ---
+
+const prompt = (text) => hook('userPromptSubmitted', JSON.stringify({ prompt: text }));
+
+test('userPromptSubmitted attaches the story a message names, in brief, with the reminder', () => {
+  checkout('main');
+  const text = prompt('Implement story CSX-1 please').additionalContext;
+  assert.match(text, /^Harness context for this message/);
+  assert.match(text, /^Story CSX-1 "Add a book" \(status: ready\)$/m);
+  assert.match(text, /^Reminder: plan first/m);
+  assert.doesNotMatch(text, /Notes from earlier story/, 'brief form only');
+  assert.ok(text.length <= 4200, String(text.length));
+  const log = lastLog();
+  assert.deepEqual([log.event, log.decision, log.reason], ['userPromptSubmitted', 'context', 'CSX-1']);
+});
+
+test('userPromptSubmitted falls back to the story branch, and adds nothing when no story is in play', () => {
+  checkout('story/CSX-1-add-book');
+  assert.match(prompt('What is left to do?').additionalContext, /^Story CSX-1 /m);
+  checkout('main');
+  assert.deepEqual(prompt('What does this repository do?'), {});
+  assert.deepEqual(prompt('Plan story CSX-404'), {}, 'an ID with no story file adds nothing');
+  assert.deepEqual(hook('userPromptSubmitted', 'not json'), {});
+});
+
+test('userPromptSubmitted reads only whole story IDs', () => {
+  checkout('main');
+  assert.deepEqual(prompt('PCSX-1 and CSX-1000 are not stories here'), {});
 });

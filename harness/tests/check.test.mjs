@@ -834,3 +834,20 @@ test('pr: no STACK for the framework the stack names, a platform suffix of it, o
   assert.deepEqual(withCsproj(csprojFor('net10.0-windows')).codes, []);
   assert.deepEqual(withCsproj(csprojFor('net11.0'), {}).codes, []);
 });
+
+// --- context <ID>: the story's context in one command ---
+
+test('context prints the story context, and fails clearly for a bad or missing story', () => {
+  const dir = work();
+  const r = check(dir, ['context', 'CSX-1']);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^Story CSX-1 "Add a book" \(status: ready\)$/m);
+  assert.match(r.out, /AC2/);
+  assert.match(r.out, /^Plan: memory\/plans\/CSX-1\.md, /m);
+  const missing = check(dir, ['context', 'CSX-404']);
+  assert.equal(missing.code, 1);
+  assert.deepEqual(missing.codes, ['STORY_MISSING']);
+  const bad = check(dir, ['context', '../secret']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.out, /context needs a story ID matching/);
+});
