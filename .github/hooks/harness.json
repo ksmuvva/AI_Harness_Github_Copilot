@@ -4,6 +4,7 @@
     "sessionStart": [{ "type": "command", "command": "node harness/hook.mjs sessionStart", "timeoutSec": 10 }],
     "userPromptSubmitted": [{ "type": "command", "command": "node harness/hook.mjs userPromptSubmitted", "timeoutSec": 10 }],
     "preToolUse": [{ "type": "command", "command": "node harness/hook.mjs preToolUse", "timeoutSec": 10 }],
-    "postToolUse": [{ "type": "command", "command": "node harness/hook.mjs postToolUse", "timeoutSec": 10 }]
+    "postToolUse": [{ "type": "command", "command": "node harness/hook.mjs postToolUse", "timeoutSec": 10 }],
+    "agentStop": [{ "type": "command", "command": "node harness/hook.mjs agentStop", "timeoutSec": 15 }]
   }
 }

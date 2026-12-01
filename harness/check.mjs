@@ -4,8 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  acToken, backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
-  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyContext, storyHash, storyIdFromBranch, toolKind, withDefaults,
+  backlogReport, badSource, blockerLabels, branchKind, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
+  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
@@ -24,7 +24,6 @@ const REQUIRED_FILES = [
 ];
 // Built from parts so this source does not spell another assistant's name.
 const SECOND_SOURCES = ['.cl' + 'aude', 'CL' + 'AUDE.md', 'CL' + 'AUDE.local.md', 'AGENTS.md', 'GEMINI.md', '.agents', '.github/copilot/settings.json'];
-const BUILD_OUTPUT = /(^|\/)(bin|obj|node_modules)\//;
 
 const read = (root, file) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : null);
 
@@ -58,19 +57,6 @@ function backlog(root, cfg) {
   return lintAll(root, cfg);
 }
 
-function untestedAcs(root, cfg, id, acIds) {
-  const left = new Set(acIds);
-  // Tracked plus untracked-but-not-ignored, so an old test report or other ignored artefact cannot satisfy an AC.
-  for (const file of git(root, 'ls-files', '-co', '--exclude-standard', '-z').split('\0')) {
-    if (!left.size) break;
-    if (!file || BUILD_OUTPUT.test(file) || !matchesAny(file, cfg.testPaths) || !existsSync(join(root, file))) continue;
-    const text = readFileSync(join(root, file), 'utf8');
-    // The guards stop AC1 being satisfied by AC10, or T-1 by CST-1.
-    for (const ac of left) if (acToken(id, ac).test(text)) left.delete(ac);
-  }
-  return [...left];
-}
-
 function storyChecks(root, cfg, id, base, files) {
   const out = [];
   const add = (code, message) => out.push({ code, message });
@@ -79,13 +65,11 @@ function storyChecks(root, cfg, id, base, files) {
   const noteFile = `${cfg.notesDir}/${id}.md`;
 
   const story = read(root, storyFile);
-  let acIds = [];
   if (story === null) add('STORY_MISSING', `${storyFile} does not exist`);
   else {
     out.push(...lintFile(root, cfg, storyFile));
-    const { data, body } = parseFrontmatter(story);
+    const { data } = parseFrontmatter(story);
     if (data.status !== 'ready') add('STORY_NOT_READY', `${storyFile} is ${data.status || 'not ready'}; only a ready story is built, and a code owner sets that on a maintenance branch`);
-    acIds = bullets(sections(body)['acceptance criteria']).map((b) => b.match(/^\*\*(AC\d+)\*\*/)?.[1]).filter(Boolean);
 
     const waits = blockerLabels(loadStories(root, cfg), id);
     if (waits.length) add('STORY_BLOCKED', `${storyFile} waits for ${waits.join(', ')}; a story is built only when every story in depends-on is done`);
@@ -118,20 +102,7 @@ function storyChecks(root, cfg, id, base, files) {
   if (files.some((f) => matchesAny(f, cfg.productPaths)) && !existsSync(join(root, noteFile)))
     add('NOTE_MISSING', `${noteFile} does not exist; the implement-story skill writes it when the story is built`);
 
-  // Every change under the code paths comes with both kinds of test. A deleted test does not count.
-  // The plan may waive the unit tests ("unit-tests: none") where there is no logic to call on its own; the reviewer sees it.
-  if (files.some((f) => matchesAny(f, cfg.codePaths))) {
-    const changed = (globs) => files.some((f) => matchesAny(f, globs) && existsSync(join(root, f)));
-    const code = cfg.codePaths.join(', ');
-    if (plan?.unitTests !== 'none' && !changed(cfg.unitTestPaths))
-      add('TESTS_MISSING', `code under ${code} changed but no unit test changed under ${cfg.unitTestPaths.join(', ')}; add unit tests for the logic, or, if the change has no logic that can be called on its own, set "unit-tests: none" in ${traceFile} and say why in its plan table`);
-    if (!changed(cfg.integrationTestPaths))
-      add('TESTS_MISSING', `code under ${code} changed but no integration test changed under ${cfg.integrationTestPaths.join(', ')}; add an integration test for each acceptance criterion`);
-  }
-
-  for (const ac of untestedAcs(root, cfg, id, acIds))
-    add('AC_UNTESTED', `no test under ${cfg.testPaths.join(', ')} carries the token ${id}/${ac}`);
-
+  out.push(...testFindings(root, cfg, id, files));
   return out;
 }
 

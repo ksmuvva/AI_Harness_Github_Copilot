@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   blockerLabels, branchKind, changedFiles, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
-  planInfo, scopeFindings, storyContext, storyIdFromBranch, toolKind,
+  planInfo, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolKind,
 } from './lib.mjs';
 
 const root = process.cwd();
@@ -248,14 +248,7 @@ function postToolUse(input) {
   const config = loadConfig(root);
   const id = storyIdFromBranch(currentBranch(), config);
   if (!id) return { tool, context: null };
-  const base = ['origin/main', 'main'].find((ref) => {
-    try {
-      git(root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  const base = baseRef();
   if (!base) return { tool, context: null };
   const files = changedFiles(root, base).filter((f) => !f.startsWith('.harness/'));
   // postToolUse context is capped at 10 KB by the runtime (sessionStart context is not), so the list is cut.
@@ -268,6 +261,70 @@ function postToolUse(input) {
   return {
     tool,
     context: `Harness check after this tool call:\n${lines.join('\n')}\nPut this right before going on: revert the file, or (for SCOPE only) add it to the plan and tell the user.`,
+  };
+}
+
+// The base branch the story branch is compared with, or null.
+function baseRef() {
+  return ['origin/main', 'main'].find((ref) => {
+    try {
+      git(root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+      return true;
+    } catch {
+      return false;
+    }
+  }) ?? null;
+}
+
+function lastBlockTime() {
+  try {
+    const lines = readFileSync(join(root, '.harness', 'hook.log'), 'utf8').trim().split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const e = JSON.parse(lines[i]);
+      if (e.event === 'agentStop' && e.decision === 'block') return e.ts;
+    }
+  } catch {
+    // no log yet
+  }
+  return null;
+}
+
+// The test gate: Copilot may not end its turn on a story branch, after changing product files in this chat,
+// until both kinds of test exist, every acceptance criterion has one, and a test run after the last change passed.
+function agentStop(input) {
+  const config = loadConfig(root);
+  const id = storyIdFromBranch(currentBranch(), config);
+  if (!id) return { decision: 'none', reason: 'no story branch' };
+  let text;
+  try {
+    text = readFileSync(String(input.transcriptPath ?? ''), 'utf8');
+  } catch (err) {
+    // shortcut: the transcript is Copilot's own undocumented file; without it the gate stays open and CI is the check.
+    return { decision: 'none', reason: `transcript not readable: ${err.code ?? err.message}` };
+  }
+  const product = config.productPaths.map((g) => g.toLowerCase());
+  const state = testRunState(text, config, (tool, args) => editPaths(tool, args).some((p) => matchesAny(p.toLowerCase(), product)));
+  if (!state.lastEdit) return { decision: 'none', reason: 'no product edit in this chat' };
+  // Blocked before and no tool call since: Copilot gave up and told the user why, so a stuck turn ends here.
+  const blockedAt = input.stop_hook_active ? lastBlockTime() : null;
+  if (blockedAt && !(Date.parse(state.lastToolCall) > Date.parse(blockedAt)))
+    return { decision: 'pass', reason: 'no tool call since the last block; Copilot stops and explains' };
+
+  const base = baseRef();
+  const gaps = base
+    ? testFindings(root, config, id, changedFiles(root, base).filter((f) => !f.startsWith('.harness/'))).map((f) => `FAIL ${f.code} ${f.message}`)
+    : [];
+  const run = state.lastTest;
+  const editPath = repoRelative(state.lastEdit.path);
+  if (!run) gaps.push(`No test ran after your last change to ${editPath}. Run dotnet test (or the web tests) in sync mode and wait for the result.`);
+  else if (run.passed === false)
+    gaps.push(`The last test run failed (${run.command}${run.exitCode === null ? '' : `, exit code ${run.exitCode}`}). Fix the code, not the test, until it passes.`);
+  else if (run.passed === null) gaps.push(`The result of the last test run (${run.command}) cannot be seen. Run it again in sync mode and wait for it to finish.`);
+  if (!gaps.length) return { decision: 'pass', reason: `${run.command} passed after the last change` };
+  return {
+    decision: 'block',
+    reason: `Harness test gate: story ${id} is not finished.\n${gaps.slice(0, 20).join('\n')}\n`
+      + 'Write the missing unit and integration tests, run them, then node harness/check.mjs pr. If you cannot make it pass, stop and tell the user why.',
   };
 }
 
@@ -292,6 +349,11 @@ try {
       entry.reason = reason;
       out = { permissionDecision: 'deny', permissionDecisionReason: reason };
     } else if (note) entry.reason = note;
+  } else if (event === 'agentStop') {
+    const { decision, reason } = agentStop(JSON.parse(raw));
+    entry.decision = decision;
+    entry.reason = reason.split('\n')[0];
+    if (decision === 'block') out = { decision: 'block', reason };
   } else if (event === 'postToolUse') {
     const { tool, context } = postToolUse(JSON.parse(raw));
     entry.tool = tool;

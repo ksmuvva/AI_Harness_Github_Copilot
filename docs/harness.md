@@ -62,7 +62,7 @@ Developer set-up is in the README, sections 1 and 2: session target **Copilot**,
 
 | File | Loaded by | When |
 |------|-----------|------|
-| `.github/hooks/harness.json` | Copilot (Preview) | Registers three commands: `sessionStart`, `preToolUse`, `postToolUse`. |
+| `.github/hooks/harness.json` | Copilot (Preview) | Registers five commands: `sessionStart`, `userPromptSubmitted`, `preToolUse`, `postToolUse`, `agentStop`. |
 | `harness/hook.mjs` | The four hook commands | See below. |
 | `.harness/hook.log` | Written by `hook.mjs`, read by `doctor` | One JSON line per hook call: `ts`, `event`, `tool`, `decision` (`none`, `deny`, `feedback`, `context` or `error`), `reason`. Gitignored. |
 
@@ -82,6 +82,8 @@ Web fetch and web search are allowed. The plan and the note of the branch's own 
 **`userPromptSubmitted`** (with every message) adds the brief context of the story in play: the story the message names, or else the story of the branch. Brief means the header, ACs, scope, open questions and plan state, without tables and notes, cut at 3,600 characters, followed by a one-line reminder: plan first, stay in the plan, unit and integration tests, then the check. A message with no story in play gets nothing added. Because it is sent again with each message, the story stays in view after VS Code compacts a long chat.
 
 **`postToolUse`** (after each edit or shell command on a story branch) runs the path checks of the pull-request check (`PROTECTED`, `SCOPE`, `PACKAGE`, `STACK`) on the working tree against `origin/main`, or `main`, and returns any finding to Copilot in the same turn. This is what catches a file that a shell command created or changed. With no base branch to compare with it does nothing.
+
+**`agentStop`** (when Copilot is about to end its turn) is the test gate. On a story branch, once Copilot has changed a product file in this chat, it may not finish until three things hold: the code change comes with both kinds of test (`TESTS_MISSING`, honouring `unit-tests: none`), every acceptance criterion has a test (`AC_UNTESTED`), and a test run after the last product edit passed. The hook reads the run from the chat's own transcript (the `transcriptPath` Copilot passes, its `events.jsonl`): a command matching `testCommands` in `harness/config.json` (`dotnet test`, `npm test`, `npx playwright test`) and its exit code. Copilot marks every command that ran as a success, so only the exit code counts; without one, the output decides (`Passed!`, `Failed!`, a build error). Otherwise it answers `{"decision":"block","reason":…}` and Copilot carries on with the reason as its next message. Copilot runs at most 8 such continuations in a row. A Copilot that was blocked and then made no tool call has given up and said why, so the next stop is let through. Questions, planning, reviews, maintenance branches and chats without a product edit are never blocked. When the transcript cannot be read the gate stays open and the log says why; the pull-request check stays the enforcement.
 
 On any internal error or unreadable input the hook logs the error, makes no decision and exits 0.
 
@@ -419,8 +421,8 @@ Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section
 | Plan first, and keep the plan current | Denies product edits with no plan or an open question | `TRACE_MISSING`, `TRACE_STORY`, `TRACE_STALE`, `QUESTIONS` |
 | Build only from the knowledge | The chat starts with where the knowledge is | `PLAN_SOURCES`, reviewer |
 | Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
-| Every acceptance criterion has a test | None | `AC_UNTESTED` |
-| Every change has unit tests and integration tests | None. Constitution rule 9 and the test instructions tell Copilot; the chat starts with the rule | `TESTS_MISSING`, by folder: a change under `src/` needs a changed test under `tests/*UnitTests/` and one under `tests/*IntegrationTests/`. The plan can waive the unit tests with `unit-tests: none`; the reviewer checks the waiver. `dotnet-test` runs both kinds |
+| Every acceptance criterion has a test | Copilot cannot end its turn after a product edit while one is untested | `AC_UNTESTED` |
+| Every change has unit tests and integration tests | Copilot cannot end its turn after a product edit until both kinds exist and a test run after the last edit passed (`agentStop`) | `TESTS_MISSING`, by folder: a change under `src/` needs a changed test under `tests/*UnitTests/` and one under `tests/*IntegrationTests/`. The plan can waive the unit tests with `unit-tests: none`; the reviewer checks the waiver. `dotnet-test` runs both kinds |
 | Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
 | Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
 | No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |
@@ -446,9 +448,9 @@ memory/                     written by Copilot, reviewed in the pull request
   hooks/harness.json        wires harness/hook.mjs into Copilot
   workflows/                the same checks for a GitHub-hosted copy
 harness/
-  config.json               story ID pattern, folders, protected paths, package allow-list
+  config.json               story ID pattern, folders, protected paths, package allow-list, test commands
   check.mjs                 lint-stories, backlog, hash, context, pr, doctor
-  hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse
+  hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse, agentStop
   setup.mjs                 laptop set-up
   eval.mjs, lib.mjs, tests/ the trap eval, shared code, unit tests
 azure-pipelines.yml         the enforcement on Azure DevOps

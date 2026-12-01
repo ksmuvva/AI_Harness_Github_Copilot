@@ -76,6 +76,8 @@ Run these and read the output. Do not report a result you did not see.
 2. The web tests defined in `web/package.json`, if anything under `web/` changed.
 3. `node harness/check.mjs pr` (add `--base main` if `origin/main` is not available locally). It must end with `PASS`.
 
+Run the tests in sync mode and wait for them to finish. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.
+
 If the check fails, fix the work, not the check:
 
 | Code | Meaning | What to do |

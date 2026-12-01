@@ -10,6 +10,7 @@
   "codePaths": ["src/**"],
   "unitTestPaths": ["tests/*UnitTests/**"],
   "integrationTestPaths": ["tests/*IntegrationTests/**"],
+  "testCommands": ["\\bdotnet(?:\\.exe)?\\s+test\\b", "\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b", "\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b"],
   "protectedPaths": ["knowledge/**", ".github/**", "harness/**", "eval/**", ".vscode/**", ".azuredevops/**", "azure-pipelines.yml", ".gitattributes", ".gitignore", "**/AGENTS.md", "README.md", "docs/*.md", "memory/README.md", "THIRD-PARTY-NOTICES.md"],
   "maintenanceBranchPrefixes": ["harness/", "stories/"],
   "allowedPackages": {
