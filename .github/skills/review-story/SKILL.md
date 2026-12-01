@@ -11,6 +11,8 @@ The question you answer: does this branch contain what the story's acceptance cr
 
 ## What to read
 
+Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and their status, the notes of finished dependencies, the data-model tables the story lists and the state of its plan, in one go. Then open the files it points to.
+
 1. `git branch --show-current` gives the story ID (`story/<ID>` or `story/<ID>-<slug>`). If this is not a story branch, say so and stop.
 2. `knowledge/user-stories/<ID>.md`: the ACs and "Out of scope".
 3. `memory/plans/<ID>.md`: the plan, the sources, the planned changes and the questions.

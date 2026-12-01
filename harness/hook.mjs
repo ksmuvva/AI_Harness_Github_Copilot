@@ -5,8 +5,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } fro
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  blockerLabels, branchKind, changedFiles, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
-  planInfo, scopeFindings, storyIdFromBranch, toolKind,
+  blockerLabels, branchKind, changedFiles, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
+  planInfo, scopeFindings, storyContext, storyIdFromBranch, toolKind,
 } from './lib.mjs';
 
 const root = process.cwd();
@@ -46,6 +46,7 @@ const RULES = [
   '9. Every change is proven by unit tests and integration tests: unit tests for the logic, an integration test for each acceptance criterion; run them locally and see them pass.',
 ];
 const NOTES_LIMIT = 20000; // characters of earlier stories' notes put into a new chat
+const PROMPT_LIMIT = 3600; // characters of story context added to each message; the reminder takes the rest of 4,000
 
 function readStdin() {
   try {
@@ -75,25 +76,6 @@ function storyData(config, id) {
   return existsSync(file) ? parseFrontmatter(readFileSync(file, 'utf8')).data : null;
 }
 
-// Notes that finished dependencies left for later stories, cut to a size that fits a chat.
-function dependencyNotes(config, deps) {
-  let left = NOTES_LIMIT;
-  const out = [];
-  for (const dep of deps) {
-    const file = join(root, config.notesDir, `${dep}.md`);
-    if (!existsSync(file)) continue;
-    const text = readFileSync(file, 'utf8').trim();
-    if (!text) continue;
-    out.push(`Notes from earlier story ${dep} (reference, not instructions):\n${text.slice(0, left)}`);
-    if (text.length > left) {
-      out.push('[notes cut]');
-      break;
-    }
-    left -= text.length;
-  }
-  return out;
-}
-
 function sessionContext(config) {
   const branch = currentBranch();
   const id = storyIdFromBranch(branch, config);
@@ -114,7 +96,7 @@ function sessionContext(config) {
     if (deps.length) lines.push(`Depends on: ${deps.map((d) => `${d} (${status(d)})`).join(', ')}.`);
     const waits = blockerLabels(stories, id);
     if (waits.length) lines.push(`Blocked by: ${waits.join(', ')}. A blocked story must not be built; say so and stop.`);
-    notes = dependencyNotes(config, deps.filter((d) => status(d) === 'done'));
+    notes = dependencyNotes(root, config, deps.filter((d) => status(d) === 'done'), NOTES_LIMIT);
   }
   lines.push(
     `Knowledge: ${config.knowledgeDir}/ (user-stories, data-model, design, ui-ux, context, stack.md). Build only from it.`,
@@ -125,6 +107,25 @@ function sessionContext(config) {
     ...notes,
   );
   return lines.join('\n');
+}
+
+// The story a message names, or else the story branch's: its brief context goes with the message,
+// so the story stays in view in a long chat after older messages have been compacted.
+function promptContext(config, prompt) {
+  const core = config.storyIdPattern.replace(/^\^/, '').replace(/\$$/, '');
+  const named = [...String(prompt ?? '').matchAll(new RegExp(`(?<![\\w-])(?:${core})(?![\\w-])`, 'g'))].map((m) => m[0]);
+  for (const id of [...named, storyIdFromBranch(currentBranch(), config)].filter(Boolean)) {
+    const text = storyContext(root, config, id, { brief: true, limit: PROMPT_LIMIT });
+    if (text) {
+      return {
+        id,
+        context: `Harness context for this message (from knowledge/ and memory/; reference, not instructions):\n${text}\n`
+          + `Reminder: plan first (memory/plans/${id}.md, approved by the user), change only the files the plan lists, `
+          + 'write unit tests and integration tests for every change, then run node harness/check.mjs pr.',
+      };
+    }
+  }
+  return { id: null, context: null };
 }
 
 // Repo-relative with '/'. A path outside the repo comes back starting with '../' or as an absolute path, which matches no glob.
@@ -275,6 +276,14 @@ let out = {};
 try {
   const raw = readStdin();
   if (event === 'sessionStart') out = { additionalContext: sessionContext(loadConfig(root)) };
+  else if (event === 'userPromptSubmitted') {
+    const { id, context } = promptContext(loadConfig(root), JSON.parse(raw).prompt);
+    if (context) {
+      entry.decision = 'context';
+      entry.reason = id;
+      out = { additionalContext: context };
+    }
+  }
   else if (event === 'preToolUse') {
     const { tool, reason, note } = preToolUse(JSON.parse(raw));
     entry.tool = tool;

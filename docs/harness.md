@@ -63,8 +63,8 @@ Developer set-up is in the README, sections 1 and 2: session target **Copilot**,
 | File | Loaded by | When |
 |------|-----------|------|
 | `.github/hooks/harness.json` | Copilot (Preview) | Registers three commands: `sessionStart`, `preToolUse`, `postToolUse`. |
-| `harness/hook.mjs` | The three hook commands | See below. |
-| `.harness/hook.log` | Written by `hook.mjs`, read by `doctor` | One JSON line per hook call: `ts`, `event`, `tool`, `decision` (`none`, `deny`, `feedback` or `error`), `reason`. Gitignored. |
+| `harness/hook.mjs` | The four hook commands | See below. |
+| `.harness/hook.log` | Written by `hook.mjs`, read by `doctor` | One JSON line per hook call: `ts`, `event`, `tool`, `decision` (`none`, `deny`, `feedback`, `context` or `error`), `reason`. Gitignored. |
 
 **`sessionStart`** (before the first prompt) gives Copilot context: the branch and its kind; the active story's ID, title and status; each story it depends on with its status; what blocks it, if anything; where the knowledge is; the project rules; a reminder to run `node harness/check.mjs pr`; and the notes in `memory/notes/` of the story's finished dependencies, labelled as reference and cut at 20,000 characters.
 
@@ -79,6 +79,8 @@ Developer set-up is in the README, sections 1 and 2: session target **Copilot**,
 
 Web fetch and web search are allowed. The plan and the note of the branch's own story can always be edited. Bare `npm install` (also with options such as `--prefix web`), `npm ci` and `dotnet restore` are allowed. Edit paths are made canonical first (`..`, links, letter case, Windows short names, `file:` URLs) and compared without case. Not matched: `npx <package>`, `npm exec`, `pnpm install <name>`, `bun add`, a download made by another program (`node`, `python`, `git clone`), and shell redirection into a file.
 
+**`userPromptSubmitted`** (with every message) adds the brief context of the story in play: the story the message names, or else the story of the branch. Brief means the header, ACs, scope, open questions and plan state, without tables and notes, cut at 3,600 characters, followed by a one-line reminder: plan first, stay in the plan, unit and integration tests, then the check. A message with no story in play gets nothing added. Because it is sent again with each message, the story stays in view after VS Code compacts a long chat.
+
 **`postToolUse`** (after each edit or shell command on a story branch) runs the path checks of the pull-request check (`PROTECTED`, `SCOPE`, `PACKAGE`, `STACK`) on the working tree against `origin/main`, or `main`, and returns any finding to Copilot in the same turn. This is what catches a file that a shell command created or changed. With no base branch to compare with it does nothing.
 
 On any internal error or unreadable input the hook logs the error, makes no decision and exits 0.
@@ -91,7 +93,7 @@ Tool names: the hook sorts each tool name into edit, shell, web, other (reads, s
 |------|-----------|------|
 | `azure-pipelines.yml` | Azure Pipelines | Every pull request (through the build-validation policy) and every push to `main`. Jobs: `harness-check` (unit tests; on a pull request also `check.mjs pr`, using the target branch's copy of `harness/`), `dotnet-test` (once a root solution file exists), `web-test` (once `web/package.json` exists). |
 | `.github/workflows/harness-check.yml`, `dotnet-test.yml` | GitHub Actions | The same jobs, for a copy hosted on GitHub. |
-| `harness/check.mjs` | The pipeline, developers, Copilot | Commands: `lint-stories`, `backlog`, `hash <ID>`, `pr`, `doctor`. |
+| `harness/check.mjs` | The pipeline, developers, Copilot | Commands: `lint-stories`, `backlog`, `hash <ID>`, `context <ID>`, `pr`, `doctor`. `context <ID>` prints everything about one story: its ACs and scope, its dependencies and what blocks it, the notes of finished dependencies, the data-model tables it lists, other knowledge files, and whether its plan is missing, current or out of date. |
 | `harness/lib.mjs` | `check.mjs`, `hook.mjs`, `eval.mjs`, `setup.mjs`, the tests | Shared code: config, globs, frontmatter, story lint, backlog, plan parsing, git, changed files, package detection, tool names. |
 | `harness/config.json` | `lib.mjs` | Story ID pattern, folders, product paths, test paths, protected paths, maintenance prefixes, package allow-list. |
 | `harness/setup.mjs` | Developers | Laptop set-up: checks Node, git and the .NET runtime; restores packages and Playwright browsers. |
@@ -445,8 +447,8 @@ memory/                     written by Copilot, reviewed in the pull request
   workflows/                the same checks for a GitHub-hosted copy
 harness/
   config.json               story ID pattern, folders, protected paths, package allow-list
-  check.mjs                 lint-stories, backlog, hash, pr, doctor
-  hook.mjs                  sessionStart, preToolUse, postToolUse
+  check.mjs                 lint-stories, backlog, hash, context, pr, doctor
+  hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse
   setup.mjs                 laptop set-up
   eval.mjs, lib.mjs, tests/ the trap eval, shared code, unit tests
 azure-pipelines.yml         the enforcement on Azure DevOps

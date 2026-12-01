@@ -5,13 +5,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   acToken, backlogReport, badSource, blockerLabels, branchKind, bullets, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
-  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyHash, storyIdFromBranch, toolKind, withDefaults,
+  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, sections, storyContext, storyHash, storyIdFromBranch, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
   lint-stories                          lint every story file
   backlog                               show what can start, what is blocked and the build order
   hash <ID>                             print the story hash for a plan file
+  context <ID>                          print everything about one story: ACs, dependencies, tables, notes, plan state
   pr [--base <ref>] [--branch <name>]   check the change set (base defaults to origin/main)
   doctor                                check the local set-up`;
 
@@ -251,6 +252,15 @@ function main(argv) {
   if (command === 'lint-stories') return report(lintAll(root, config(root)));
   if (command === 'backlog') return report(backlog(root, config(root)));
   if (command === 'pr') return report(pr(root, config(root), opts));
+  if (command === 'context') {
+    const cfg = config(root);
+    // The pattern check also keeps the ID from being used as a path.
+    if (!id || !new RegExp(cfg.storyIdPattern).test(id)) throw new Error(`context needs a story ID matching ${cfg.storyIdPattern}\n${USAGE}`);
+    const text = storyContext(root, cfg, id);
+    if (text === null) return report([{ code: 'STORY_MISSING', message: `${cfg.storyDir}/${id}.md does not exist` }]);
+    console.log(text);
+    return 0;
+  }
   if (command === 'hash') {
     const cfg = config(root);
     // The pattern check also keeps the ID from being used as a path.

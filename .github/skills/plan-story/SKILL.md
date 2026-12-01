@@ -29,6 +29,8 @@ Read `knowledge/user-stories/<ID>.md` in full.
 
 ## 3. Read what the story depends on
 
+Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and their status, the notes of finished dependencies, the data-model tables the story lists and the state of its plan, in one go. Then open the files it points to.
+
 Read only what the ACs need, but read it properly.
 
 - `knowledge/data-model/`: every entity in the story's `entities` list, with its columns, types, nullability, keys and relationships.
@@ -41,7 +43,7 @@ Read only what the ACs need, but read it properly.
 
 Keep a list of every `knowledge/` file you rely on. It goes under "Sources" in step 6.
 
-The check script has five commands and no others: `lint-stories`, `backlog`, `hash`, `pr` and `doctor`. There is no command that writes or validates a plan; you write the plan file yourself.
+The check script has six commands and no others: `lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`. There is no command that writes or validates a plan; you write the plan file yourself.
 
 ## 4. List assumptions and questions
 

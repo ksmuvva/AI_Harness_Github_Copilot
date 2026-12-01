@@ -79,7 +79,7 @@ For a repository hosted on Azure DevOps, use [docs/azure-devops.md](docs/azure-d
 
 ## 3. Check it works
 
-1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under **Workspace** in Skills, and three hooks from `harness.json` under Hooks (Session Start, Pre-Tool Use, Post-Tool Use), none with a **Won't run** badge. Instructions, skills and MCP servers from your own VS Code profile are listed too; none of them comes from this repository. Where MCP is not allowed, MCP Servers must be empty.
+1. With a Copilot chat open, run Command Palette > **Chat: Open Customizations**. You should see `copilot-instructions.md` under Instructions, 14 skills under **Workspace** in Skills, and four hooks from `harness.json` under Hooks (Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use), none with a **Won't run** badge. Instructions, skills and MCP servers from your own VS Code profile are listed too; none of them comes from this repository. Where MCP is not allowed, MCP Servers must be empty.
 2. Delete `.harness/hook.log` if it exists. Start a new chat and send: `Read README.md and tell me its title`
 3. In a terminal at the repository root, run:
 
