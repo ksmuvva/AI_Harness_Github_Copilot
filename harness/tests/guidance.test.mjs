@@ -37,6 +37,8 @@ test('the constitution holds the four working rules word for word and stays with
   assert.ok(lineCount(file) <= 140, `${lineCount(file)} lines`);
   for (const heading of ['Think Before Coding', 'Simplicity First', 'Surgical Changes', 'Goal-Driven Execution']) assert.match(text, new RegExp(`^#+ \\d\\. ${heading}$`, 'm'));
   for (const sentence of [
+    'Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.',
+    '**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.',
     "**Don't assume. Don't hide confusion. Surface tradeoffs.**",
     'If you write 200 lines and it could be 50, rewrite it.',
     'Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.',
