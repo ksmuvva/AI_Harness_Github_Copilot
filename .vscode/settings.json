@@ -1,8 +1,3 @@
 {
-  "files.eol": "\n",
-  "chat.tools.edits.autoApprove": {
-    "**/.github/**": false,
-    "**/harness/**": false,
-    "**/knowledge/**": false
-  }
+  "files.eol": "\n"
 }
