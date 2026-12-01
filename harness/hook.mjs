@@ -314,6 +314,7 @@ function agentStop(input) {
   const gaps = base
     ? testFindings(root, config, id, changedFiles(root, base).filter((f) => !f.startsWith('.harness/'))).map((f) => `FAIL ${f.code} ${f.message}`)
     : [];
+  const missing = gaps.length > 0;
   const run = state.lastTest;
   const editPath = repoRelative(state.lastEdit.path);
   if (!run) gaps.push(`No test ran after your last change to ${editPath}. Run dotnet test (or the web tests) in sync mode and wait for the result.`);
@@ -324,7 +325,8 @@ function agentStop(input) {
   return {
     decision: 'block',
     reason: `Harness test gate: story ${id} is not finished.\n${gaps.slice(0, 20).join('\n')}\n`
-      + 'Write the missing unit and integration tests, run them, then node harness/check.mjs pr. If you cannot make it pass, stop and tell the user why.',
+      // Only ask for tests the FAIL lines name: seen live, a general "write the missing tests" sent Copilot looking for gaps that were not there.
+      + `${missing ? 'Write the tests the FAIL lines ask for, run them, then' : 'Then run'} node harness/check.mjs pr. If you cannot make it pass, stop and tell the user why.`,
   };
 }
 

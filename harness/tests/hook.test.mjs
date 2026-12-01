@@ -573,6 +573,8 @@ test('agentStop blocks when no test ran after the last product edit, or the last
   assert.equal(none.decision, 'block');
   assert.match(none.reason, /No test ran after your last change to src\/Api\/Books\.cs/);
   assert.match(none.reason, /If you cannot make it pass, stop and tell the user why\.$/);
+  // Seen live: with the tests in place, "write the missing tests" sent Copilot hunting for tests that were not missing.
+  assert.doesNotMatch(none.reason, /missing/i);
   assert.equal(logOf(dir).decision, 'block');
   const failed = stopAt(dir, transcript(dir, [[1, 'edit', 'src/Api/Books.cs'], [3, 'shell', 'dotnet test', 1]]));
   assert.match(failed.reason, /The last test run failed \(dotnet test, exit code 1\)/);
@@ -590,6 +592,7 @@ test('agentStop blocks when code changed without unit or integration tests, and 
   assert.match(out.reason, /TESTS_MISSING code under src\/\*\* changed but no unit test changed/);
   assert.match(out.reason, /TESTS_MISSING code under src\/\*\* changed but no integration test changed/);
   assert.match(out.reason, /AC_UNTESTED no test under tests\/\*\*, web\/\*\* carries the token CSX-1\/AC1/);
+  assert.match(out.reason, /Write the tests the FAIL lines ask for, run them/);
 });
 
 test('agentStop stays quiet off a story branch, without a product edit in this chat, and when the transcript cannot be read', () => {
