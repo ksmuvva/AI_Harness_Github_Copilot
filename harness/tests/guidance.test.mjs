@@ -148,14 +148,18 @@ test('the README is short and leads with set-up, the settings to change, the che
   }
   for (const needed of [
     'node harness/setup.mjs', 'node harness/check.mjs doctor', 'node harness/check.mjs backlog', 'node harness/check.mjs pr',
-    '"chat.useHooks": true', '"chat.hooks.showWarnings": true', '"chat.tools.global.autoApprove": false', 'chat.tools.edits.autoApprove',
-    'Session Target', 'Manual permissions', 'Editor preview features', 'Copilot Agent Mode in IDE Chat',
+    '"chat.hooks.showWarnings": true', 'chat.useHooks', 'chat.tools.global.autoApprove', 'already the default',
+    'choose **Copilot**', 'Manual permissions', 'Editor preview features', 'Copilot Agent Mode in IDE Chat',
     'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
     'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
     // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are three entries.
     '14 skills under **Workspace**', 'Session Start, Pre-Tool Use, Post-Tool Use',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
   assert.doesNotMatch(text + read('docs/harness.md'), /no live (Copilot chat|session) has/i, 'a live session has been run; say what it proved');
+  // Four of the five settings once listed are VS Code 1.148 defaults; asking developers to paste them only confused them.
+  for (const file of ['README.md', 'docs/confluence-page.md'])
+    assert.doesNotMatch(read(file), /"chat\.(useHooks|tools\.global\.autoApprove|defaultConfiguration|tools\.edits\.autoApprove)":/, `${file}: only chat.hooks.showWarnings needs setting`);
+  for (const file of ['README.md', 'docs/confluence-page.md']) assert.doesNotMatch(read(file), /Session Target|Nothing to choose/, `${file}: name the controls as VS Code shows them`);
 });
 
 test('every relative link in the README and the docs pages points at a file that exists', () => {

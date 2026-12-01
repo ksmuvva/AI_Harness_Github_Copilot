@@ -58,7 +58,7 @@ Skills shipped:
 
 ### Hooks (layer 2)
 
-Developer set-up is in the README, sections 1 and 2: session target **Copilot**, **Manual permissions**, and the User settings `chat.useHooks`, `chat.hooks.showWarnings`, `chat.tools.global.autoApprove`, `chat.defaultConfiguration` and `chat.tools.edits.autoApprove`.
+Developer set-up is in the README, sections 1 and 2: session target **Copilot**, **Manual permissions**, and one User setting, `chat.hooks.showWarnings`. The other settings the harness relies on (`chat.useHooks`, `chat.tools.global.autoApprove`, `chat.defaultConfiguration`) are already VS Code defaults.
 
 | File | Loaded by | When |
 |------|-----------|------|
