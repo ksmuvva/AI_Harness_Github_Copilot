@@ -651,6 +651,17 @@ test('testRunState: no exit code falls back to the output, and no result at all 
   assert.equal(running.lastTest.passed, null);
 });
 
+test('testRunState: a call that never ran (denied by the user or a hook) is ignored, edit or test run', () => {
+  const denied = { success: false, error: { message: 'The user rejected this tool call.', code: 'denied' } };
+  // Seen live: a later test run the user skipped must not hide the passing run before it.
+  const skipped = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), done(1, 'a'),
+    start(2, 'b', 'powershell', { command: 'dotnet test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }),
+    start(4, 'c', 'powershell', { command: 'dotnet test 2>&1' }), done(5, 'c', denied));
+  assert.deepEqual([skipped.lastTest.command, skipped.lastTest.passed], ['dotnet test', true]);
+  const hookDenied = run(start(1, 'a', 'edit', { path: 'src/A.cs' }), done(2, 'a', { success: false, error: { code: 'failure', message: 'Denied by preToolUse hook' } }));
+  assert.equal(hookDenied.lastEdit, null);
+});
+
 test('testRunState: npm test and playwright count as test runs; broken lines are skipped', () => {
   const s = run('not json', start(1, 'a', 'edit', { path: 'src/A.cs' }), '{"type":',
     start(2, 'b', 'powershell', { command: 'npx playwright test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }));

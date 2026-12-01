@@ -586,8 +586,8 @@ export function testRunState(eventsText, config, isProductEdit) {
   const tests = config.testCommands.map((re) => new RegExp(re, 'i'));
   const commandOf = (args) => ['command', 'cmd', 'script', 'input'].map((k) => args?.[k]).filter((v) => typeof v === 'string').join('\n');
   const starts = new Map();
+  const edits = new Map();
   const results = new Map();
-  let lastEdit = null;
   let lastToolCall = null;
   for (const line of String(eventsText ?? '').split('\n')) {
     let e;
@@ -604,14 +604,20 @@ export function testRunState(eventsText, config, isProductEdit) {
     const args = e.data.arguments ?? {};
     lastToolCall = e.timestamp;
     const kind = toolKind(tool);
-    if (kind === 'edit' && isProductEdit(tool, args)) lastEdit = { ts: e.timestamp, path: String(args.path ?? args.file_path ?? args.filePath ?? '') };
+    if (kind === 'edit' && isProductEdit(tool, args)) edits.set(id, { ts: e.timestamp, path: String(args.path ?? args.file_path ?? args.filePath ?? '') });
     // Quoted text is dropped first, so a commit message that mentions dotnet test is not a test run.
     const command = commandOf(args);
     if (kind === 'shell' && tests.some((re) => re.test(command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'))))
       starts.set(id, { ts: e.timestamp, command });
   }
+  // A call Copilot records as not run (denied by the user or by a hook) changed nothing and tested nothing.
+  // A test run that failed still ran: Copilot sets success: true for it and only the exit code tells.
+  const ran = (id) => results.get(id)?.success !== false;
+  let lastEdit = null;
+  for (const [id, edit] of edits) if (ran(id) && (!lastEdit || Date.parse(edit.ts) >= Date.parse(lastEdit.ts))) lastEdit = edit;
   let lastTest = null;
   for (const [id, run] of starts) {
+    if (!ran(id)) continue;
     if (lastEdit && Date.parse(run.ts) <= Date.parse(lastEdit.ts)) continue;
     if (lastTest && Date.parse(run.ts) < Date.parse(lastTest.ts)) continue;
     const r = results.get(id);
