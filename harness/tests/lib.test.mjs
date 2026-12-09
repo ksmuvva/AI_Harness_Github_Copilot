@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, dependencyChain, loadStories, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -706,4 +706,24 @@ test('storyContext lists related stories and the notes of the whole done depende
   assert.match(text, /Notes from earlier story T-2[^]*Notes from earlier story T-1/, 'the grandparent T-1 too, nearest first');
   assert.match(storyContext(root, config, 'CSX-1', { brief: true }), /^Related \(same tables/m, 'the line goes with every message');
   assert.match(storyContext(root, config, 'T-1'), /^Related \(same tables, no dependency declared\): \(none\)$/m);
+});
+
+// --- doctor: does GitHub enforce the checks on main? ---
+
+test('githubRepo reads owner/name from HTTPS and SSH remotes, and nothing from other hosts', () => {
+  assert.equal(githubRepo('https://github.com/ksmuvva/AI_Harness_Github_Copilot.git'), 'ksmuvva/AI_Harness_Github_Copilot');
+  assert.equal(githubRepo('git@github.com:org/repo.git'), 'org/repo');
+  assert.equal(githubRepo('https://github.com/org/my.repo'), 'org/my.repo');
+  assert.equal(githubRepo('https://dev.azure.com/org/project/_git/repo'), null);
+  assert.equal(githubRepo(''), null);
+});
+
+test('missingRequiredChecks reads rulesets and classic branch protection', () => {
+  const required = ['harness-check', 'dotnet-test', 'web-test'];
+  const ruleset = [{ type: 'pull_request' }, { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'harness-check' }, { context: 'dotnet-test' }] } }];
+  assert.deepEqual(missingRequiredChecks(ruleset, null, required), ['web-test']);
+  assert.deepEqual(missingRequiredChecks([], { contexts: ['web-test'], checks: [{ context: 'harness-check' }] }, required), ['dotnet-test']);
+  assert.deepEqual(missingRequiredChecks(ruleset, { contexts: ['web-test'] }, required), []);
+  assert.deepEqual(missingRequiredChecks([], null, required), required);
+  assert.deepEqual(missingRequiredChecks('not an array', 'nonsense', required), required);
 });

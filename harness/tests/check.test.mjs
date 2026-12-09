@@ -470,6 +470,20 @@ function doctorRepo() {
   return dir;
 }
 
+test('doctor says whether main requires the checks, and only warns when it does not', () => {
+  const noOrigin = check(doctorRepo(), ['doctor']);
+  assert.match(noOrigin.out, /^branch protection: not checked \(no GitHub origin\)$/m);
+  const dir = doctorRepo();
+  git(dir, 'remote', 'add', 'origin', 'https://github.com/org/repo.git');
+  const rules = (contexts) => JSON.stringify({ rules: [{ type: 'required_status_checks', parameters: { required_status_checks: contexts.map((context) => ({ context })) } }], classic: null });
+  const partly = check(dir, ['doctor'], { HARNESS_GH_RULES: rules(['harness-check']) });
+  assert.equal(partly.code, 0, 'a warning, not a failure');
+  assert.match(partly.out, /^NOT PROTECTED: main does not require dotnet-test, web-test before merging; .*README section 2\.4/m);
+  const fully = check(dir, ['doctor'], { HARNESS_GH_RULES: rules(['harness-check', 'dotnet-test', 'web-test']) });
+  assert.match(fully.out, /^branch protection: main requires harness-check, dotnet-test, web-test$/m);
+  assert.doesNotMatch(fully.out, /NOT PROTECTED/);
+});
+
 test('doctor passes on a set-up repo and lists tools and denies', () => {
   const r = check(doctorRepo(), ['doctor']);
   assert.equal(r.code, 0, r.out);

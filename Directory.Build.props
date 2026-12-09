@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Harness: a package with a known high or critical vulnerability stops the restore, on the laptop,
+    in the Stop hook's test run and in the pipeline. Lower severities stay warnings.
+    Fix it by upgrading the package (or the package that pulls it in); never by removing these lines.
+  -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

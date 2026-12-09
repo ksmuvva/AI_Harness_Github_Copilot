@@ -79,6 +79,20 @@ jobs:
         displayName: Start PostgreSQL
         condition: and(succeeded(), eq(variables['found'], 'true'))
 
+      # The build already stops on a high or critical advisory (Directory.Build.props, with the audit source in
+      # NuGet.config). This repeats the audit from this protected file, so a story branch that switches the build
+      # setting off still fails here. A non-zero exit means the restore itself failed on an advisory.
+      - bash: |
+          status=0
+          dotnet list package --vulnerable --include-transitive > vulnerable.txt 2>&1 || status=$?
+          cat vulnerable.txt
+          if [ "$status" -ne 0 ] || grep -qiE '\b(high|critical)\b' vulnerable.txt; then
+            echo "A package has a known high or critical vulnerability. Upgrade it, or the package that pulls it in."
+            exit 1
+          fi
+        displayName: Vulnerable packages
+        condition: and(succeeded(), eq(variables['found'], 'true'))
+
       # Unit tests and integration tests, the same command a developer runs locally.
       - script: dotnet test
         displayName: Build and test
@@ -109,6 +123,7 @@ jobs:
       - bash: |
           set -euo pipefail
           npm ci
+          npm audit --audit-level=high
           npx playwright install --with-deps
           npm test
         workingDirectory: web

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Enforcement checks. Prints `FAIL <CODE> <message>` per finding, then PASS or FAILED (<n>).
 // Exit 0 pass, 1 findings, 2 usage or environment error.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  backlogReport, badSource, blockerLabels, branchKind, changedFiles, dotnetRuntimes, git, lintStory, loadConfig, loadStories, matchesAny,
-  missingDotnetRuntime, newPackages, parseFrontmatter, planInfo, scopeFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
+  backlogReport, badSource, blockerLabels, branchKind, changedFiles, dotnetRuntimes, git, githubRepo, lintStory, loadConfig, loadStories, matchesAny,
+  missingDotnetRuntime, missingRequiredChecks, newPackages, parseFrontmatter, planInfo, scopeFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
@@ -153,6 +154,36 @@ function pr(root, cfg, opts) {
   ];
 }
 
+const REQUIRED_CHECKS = ['harness-check', 'dotnet-test', 'web-test'];
+
+// Whether GitHub makes main wait for the harness checks. HARNESS_GH_RULES exists so this can be tested offline.
+function branchProtection(root) {
+  let repo = null;
+  try {
+    repo = githubRepo(git(root, 'remote', 'get-url', 'origin'));
+  } catch {
+    // no origin
+  }
+  if (!repo) return { line: 'not checked (no GitHub origin)', missing: [] };
+  let data;
+  if (process.env.HARNESS_GH_RULES) data = JSON.parse(process.env.HARNESS_GH_RULES);
+  else {
+    const gh = (path) => {
+      try {
+        return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }));
+      } catch {
+        return undefined;
+      }
+    };
+    const rules = gh(`repos/${repo}/rules/branches/main`);
+    if (rules === undefined) return { line: 'not checked (gh is not installed or not signed in, or cannot read the repository)', missing: [] };
+    data = { rules, classic: gh(`repos/${repo}/branches/main/protection/required_status_checks`) ?? null };
+  }
+  const missing = missingRequiredChecks(data.rules, data.classic, REQUIRED_CHECKS);
+  const enforced = REQUIRED_CHECKS.filter((c) => !missing.includes(c));
+  return { line: `main requires ${enforced.join(', ') || 'none of the harness checks'}`, missing };
+}
+
 function doctor(root) {
   const out = [];
   const add = (code, message) => out.push({ code, message });
@@ -190,6 +221,11 @@ function doctor(root) {
   console.log(`last hook call: ${log.at(-1)?.ts ?? '(never)'}`);
   console.log(`tools seen: ${[...new Set(log.map((e) => e.tool).filter(Boolean))].sort().join(', ') || '(none)'}`);
   console.log(`denies: ${log.filter((e) => e.decision === 'deny').length}`);
+  const protection = branchProtection(root);
+  console.log(`branch protection: ${protection.line}`);
+  // A warning, not a failure: a developer without admin rights must still be able to work.
+  if (protection.missing.length)
+    console.log(`NOT PROTECTED: main does not require ${protection.missing.join(', ')} before merging; until an admin adds them to a ruleset (README section 2.4), a failing check does not block a merge`);
   console.log(`events seen: ${[...new Set(log.map((e) => e.event).filter(Boolean))].sort().join(', ') || '(none)'}`);
   // A warning, not a failure: until a live session has been logged, nobody knows every name VS Code sends.
   const unknown = [...new Set(log.map((e) => e.tool).filter((name) => name && toolKind(name) === null))].sort();
