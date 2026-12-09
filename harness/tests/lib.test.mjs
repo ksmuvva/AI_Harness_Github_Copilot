@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, loadStories, missingDotnetRuntime, planInfo, testRunState, toolKind, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, loadStories, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -452,7 +452,7 @@ test('loadStories reads every story file and survives an empty or malformed one'
   write(root, `${dir}/_TEMPLATE.md`, '---\nid: CSX-123\n---\n');
   const stories = loadStories(root, { storyDir: dir });
   assert.deepEqual(stories.map((s) => s.id), ['CSX-1', '', '']);
-  assert.deepEqual(stories[0], { id: 'CSX-1', file: `${dir}/CSX-1.md`, title: 'One', status: 'ready', dependsOn: ['T-1', 'CSX-7'] });
+  assert.deepEqual(stories[0], { id: 'CSX-1', file: `${dir}/CSX-1.md`, title: 'One', status: 'ready', dependsOn: ['T-1', 'CSX-7'], entities: [] });
   assert.equal(backlogReport(stories).problems.length >= 1, true);
 });
 
@@ -668,4 +668,42 @@ test('testRunState: npm test and playwright count as test runs; broken lines are
   assert.equal(s.lastTest.command, 'npx playwright test');
   assert.equal(run(start(1, 'b', 'bash', { command: 'npm --prefix web test' })).lastTest, null, 'only "npm test" and "npm run test"');
   assert.equal(run(start(1, 'b', 'bash', { command: 'npm run test' })).lastTest.command, 'npm run test');
+});
+
+// --- what a story sees of other stories: the whole dependency chain, and stories on the same tables ---
+
+const s = (id, { status = 'ready', dependsOn = [], entities = [] } = {}) => ({ id, title: `Story ${id}`, status, dependsOn, entities });
+
+test('dependencyChain follows depends-on all the way down, nearest first, and survives a cycle', () => {
+  const stories = [s('A'), s('B', { dependsOn: ['A'] }), s('C', { dependsOn: ['B', 'X'] }), s('L1', { dependsOn: ['L2'] }), s('L2', { dependsOn: ['L1'] })];
+  assert.deepEqual(dependencyChain(stories, 'C'), ['B', 'X', 'A']);
+  assert.deepEqual(dependencyChain(stories, 'L1'), ['L2']);
+  assert.deepEqual(dependencyChain(stories, 'A'), []);
+});
+
+test('relatedStories names stories on the same tables with no dependency either way', () => {
+  const stories = [
+    s('A', { status: 'done', entities: ['book'] }), s('C', { dependsOn: ['A'], entities: ['book', 'loan'] }),
+    s('D', { entities: ['loan'] }), s('E', { dependsOn: ['C'], entities: ['book'] }), s('F', { entities: ['member'] }),
+    s('G', { status: 'draft', entities: ['Book'] }),
+  ];
+  // A is C's dependency and E depends on C: both are already linked. F shares nothing. Table names compare without case.
+  assert.deepEqual(relatedStories(stories, 'C'), ['D "Story D" (ready; shares loan)', 'G "Story G" (draft; shares book)']);
+  assert.deepEqual(relatedStories(stories, 'F'), []);
+});
+
+test('storyContext lists related stories and the notes of the whole done dependency chain', () => {
+  const root = tempDir();
+  write(root, 'knowledge/user-stories/T-1.md', ctxStory('T-1', { status: 'done' }));
+  write(root, 'knowledge/user-stories/T-2.md', ctxStory('T-2', { status: 'done', deps: '[T-1]' }));
+  write(root, 'knowledge/user-stories/CSX-1.md', ctxStory('CSX-1', { entities: '[book]', deps: '[T-2]' }));
+  write(root, 'knowledge/user-stories/CSX-9.md', ctxStory('CSX-9', { entities: '[book]' }));
+  write(root, 'memory/notes/T-1.md', '## Built\nThe API project is src/Api.\n');
+  write(root, 'memory/notes/T-2.md', '## Built\nBooks live in src/Api/Books.\n');
+  const text = storyContext(root, config, 'CSX-1');
+  assert.match(text, /^Depends on: T-2 \(done\)$/m);
+  assert.match(text, /^Related \(same tables, no dependency declared\): CSX-9 "Story CSX-9" \(ready; shares book\)$/m);
+  assert.match(text, /Notes from earlier story T-2[^]*Notes from earlier story T-1/, 'the grandparent T-1 too, nearest first');
+  assert.match(storyContext(root, config, 'CSX-1', { brief: true }), /^Related \(same tables/m, 'the line goes with every message');
+  assert.match(storyContext(root, config, 'T-1'), /^Related \(same tables, no dependency declared\): \(none\)$/m);
 });

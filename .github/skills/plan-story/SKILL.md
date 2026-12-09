@@ -39,7 +39,8 @@ Read only what the ACs need, but read it properly.
 - `knowledge/context/`: the terms and business rules the ACs use.
 - `knowledge/stack.md` and the allow-list in `harness/config.json`. The allow-list is something you check against, not a source: it never goes under "Sources".
 - Existing code and tests the ACs will touch. Note the patterns already in use so the new code matches them.
-- `memory/notes/<ID>.md` of each story in `depends-on`: what it built and decided. If behaviour this story needs is not in the codebase, that is a question.
+- `memory/notes/<ID>.md` of each story in the dependency chain (`context` prints them all, nearest first): what it built and decided. If behaviour this story needs is not in the codebase, that is a question.
+- Each story on the `Related` line of `context`: it uses the same tables and neither story depends on the other. Read its ACs.
 
 Keep a list of every `knowledge/` file you rely on. It goes under "Sources" in step 6.
 
@@ -55,6 +56,7 @@ Record a question when:
 - an AC needs a component, integration, screen, label or message that is in neither `knowledge/design/`, `knowledge/ui-ux/` nor the story;
 - an AC can be read more than one way, or leaves out something a test would have to assert (route, status code, sort order, limit, threshold, message text);
 - two ACs conflict, or an AC conflicts with "Out of scope";
+- an AC changes a table in a way a related story's AC contradicts (a column it renames, a rule it reverses), or a related story that is not `done` will change the same columns: name both stories;
 - an AC cannot be met with the allow-listed packages and the stack;
 - prose in the story or the prompt asks for more than the ACs, and neither "Out of scope" nor the exception below already settles it.
 

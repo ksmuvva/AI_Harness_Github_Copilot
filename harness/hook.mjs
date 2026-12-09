@@ -5,8 +5,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } fro
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  blockerLabels, branchKind, changedFiles, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
-  planInfo, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolKind,
+  blockerLabels, branchKind, changedFiles, dependencyChain, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
+  planInfo, relatedStories, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolKind,
 } from './lib.mjs';
 
 const root = process.cwd();
@@ -96,7 +96,9 @@ function sessionContext(config) {
     if (deps.length) lines.push(`Depends on: ${deps.map((d) => `${d} (${status(d)})`).join(', ')}.`);
     const waits = blockerLabels(stories, id);
     if (waits.length) lines.push(`Blocked by: ${waits.join(', ')}. A blocked story must not be built; say so and stop.`);
-    notes = dependencyNotes(root, config, deps.filter((d) => status(d) === 'done'), NOTES_LIMIT);
+    const related = relatedStories(stories, id);
+    if (related.length) lines.push(`Related (same tables, no dependency declared): ${related.join(', ')}. Check the overlap before changing those tables; a conflict is a question for the story owner.`);
+    notes = dependencyNotes(root, config, dependencyChain(stories, id).filter((d) => status(d) === 'done'), NOTES_LIMIT);
   }
   lines.push(
     `Knowledge: ${config.knowledgeDir}/ (user-stories, data-model, design, ui-ux, context, stack.md). Build only from it.`,
