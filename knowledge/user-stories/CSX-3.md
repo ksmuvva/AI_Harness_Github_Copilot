@@ -1,7 +1,7 @@
 ---
 id: CSX-3
 title: Register an asset on a web form
-status: ready
+status: done
 entities: [asset]
 depends-on: [CSX-1]
 ---
