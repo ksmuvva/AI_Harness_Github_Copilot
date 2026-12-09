@@ -320,7 +320,8 @@ test('story branch: a product edit outside "Planned changes" is denied, and the 
   checkout('story/CSX-1-add-book');
   assertDenied(pre('create', { path: 'src/Other/X.cs' }), /^src\/Other\/X\.cs is not in "Planned changes" in memory\/plans\/CSX-1\.md; add it to the plan and tell the user, then edit/);
   assert.deepEqual(pre('create', { path: 'SRC/api/Books/X.cs' }), {});
-  assertDenied(pre('create', { path: 'Directory.Build.props' }), /is not in "Planned changes"/);
+  assertDenied(pre('create', { path: 'Directory.Packages.props' }), /is not in "Planned changes"/);
+  assertDenied(pre('create', { path: 'Directory.Build.props' }), /is protected/);
 });
 
 test('story branch: no plan, an open question or a missing Questions section deny product edits; the plan and the note stay editable', () => {

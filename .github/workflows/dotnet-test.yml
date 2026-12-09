@@ -40,8 +40,8 @@ jobs:
           echo "TEST_POSTGRES=Host=localhost;Username=postgres;Password=postgres" >> "$GITHUB_ENV"
 
       # The build already stops on a high or critical advisory (Directory.Build.props, with the audit source in
-      # NuGet.config). This repeats the audit from this protected file, so a story branch that switches the build
-      # setting off still fails here. A non-zero exit means the restore itself failed on an advisory.
+      # NuGet.config). This repeats the audit from this protected file, so a project file that switches the audit
+      # off still fails here. A non-zero exit means the restore itself failed on an advisory.
       - name: Vulnerable packages
         if: steps.solution.outputs.found == 'true'
         run: |
