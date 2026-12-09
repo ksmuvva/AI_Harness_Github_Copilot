@@ -25,6 +25,7 @@ function assertNoStale(files) {
 const SKILLS = [
   'plan-story', 'implement-story', 'story-change-impact', 'review-story', 'write-user-story', 'import-stories', 'analyse-backlog',
   'working-principles', 'dotnet-minimal-api', 'api-docs-openapi', 'efcore-postgres', 'postgres-schema', 'dotnet-testing', 'web-ui-accessibility',
+  'security-review',
 ];
 
 test('there are no custom agents: Copilot is the one agent', () => {
@@ -155,7 +156,7 @@ test('the README is short and leads with set-up, the settings to change, the che
     'CODEOWNERS', 'harness-check', 'dotnet-test', 'web-test', 'Require a pull request before merging', 'Require status checks to pass',
     'knowledge/user-stories/', 'knowledge/data-model/', 'knowledge/design/', 'knowledge/ui-ux/', 'memory/plans/', 'memory/notes/', 'MCP',
     // What a live VS Code session shows: the harness's skills sit under Workspace, and the hooks are five entries.
-    '14 skills under **Workspace**', 'Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use, Stop',
+    '15 skills under **Workspace**', 'Session Start, User Prompt Submit, Pre-Tool Use, Post-Tool Use, Stop',
   ]) assert.ok(text.includes(needed), `README.md: ${needed}`);
   assert.doesNotMatch(text + read('docs/harness.md'), /no live (Copilot chat|session) has/i, 'a live session has been run; say what it proved');
   // Four of the five settings once listed are VS Code 1.148 defaults; asking developers to paste them only confused them.
