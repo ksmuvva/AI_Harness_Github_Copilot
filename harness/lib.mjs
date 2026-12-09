@@ -239,8 +239,39 @@ export function loadStories(root, config) {
       title: String(data.title ?? ''),
       status: String(data.status ?? ''),
       dependsOn: [].concat(data['depends-on'] ?? []).filter(Boolean),
+      entities: [].concat(data.entities ?? []).filter(Boolean).map(String),
     };
   });
+}
+
+// Every story a story depends on, directly or through others, nearest first. A cycle is cut, not followed.
+export function dependencyChain(stories, id) {
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  const seen = new Set([id]);
+  const out = [];
+  for (let i = -1; i < out.length; i++) {
+    for (const d of byId.get(i < 0 ? id : out[i])?.dependsOn ?? []) {
+      if (!seen.has(d)) {
+        seen.add(d);
+        out.push(d);
+      }
+    }
+  }
+  return out;
+}
+
+// Stories that use one of the same tables with no dependency between them either way, as `ID "title" (status; shares x)`.
+// They were planned without seeing each other, so the overlap may be a conflict nobody has noticed.
+export function relatedStories(stories, id) {
+  const self = stories.find((s) => s.id === id);
+  const mine = new Set((self?.entities ?? []).map((e) => e.toLowerCase()));
+  if (!mine.size) return [];
+  const linked = new Set(dependencyChain(stories, id));
+  return stories
+    .filter((s) => s.id && s.id !== id && !linked.has(s.id) && !dependencyChain(stories, s.id).includes(id))
+    .map((s) => ({ s, shared: [...new Set(s.entities.map((e) => e.toLowerCase()).filter((e) => mine.has(e)))] }))
+    .filter(({ shared }) => shared.length)
+    .map(({ s, shared }) => `${s.id} "${s.title}" (${s.status || 'unknown'}; shares ${shared.join(', ')})`);
 }
 
 // The dependencies of a story that are missing or not done.
@@ -548,6 +579,7 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
     `Story ${id} "${data.title ?? ''}" (status: ${data.status ?? 'unknown'})`,
     `Depends on: ${deps.length ? deps.map((d) => `${d} (${status(d)})`).join(', ') : '(none)'}`,
     `Blocked by: ${waits.length ? waits.join(', ') : '(none)'}`,
+    `Related (same tables, no dependency declared): ${relatedStories(stories, id).join(', ') || '(none)'}`,
     planLine,
     '', 'Story', part('story'),
     '', 'Acceptance criteria', part('acceptance criteria'),
@@ -562,7 +594,7 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
       lines.push('Data model');
       for (const e of entities) lines.push(tableText(root, config, e) ?? `${e}: not in the data model`);
     }
-    const notes = dependencyNotes(root, config, deps.filter((d) => status(d) === 'done'), limit);
+    const notes = dependencyNotes(root, config, dependencyChain(stories, id).filter((d) => status(d) === 'done'), limit);
     if (notes.length) lines.push('', ...notes);
     const other = ['design', 'ui-ux', 'context'].flatMap((d) => {
       const dir = join(root, config.knowledgeDir, d);

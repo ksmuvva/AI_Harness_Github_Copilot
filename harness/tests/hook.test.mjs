@@ -618,3 +618,18 @@ test('agentStop lets a blocked Copilot stop when it made no tool call since the 
   writeFileSync(join(dir, LOG), `${JSON.stringify({ ts: '2026-12-01T10:00:30.000Z', event: 'agentStop', tool: null, decision: 'block', reason: 'x' })}\n`);
   assert.equal(stopAt(dir, later, { stop_hook_active: true }).decision, 'block');
 });
+
+test('sessionStart names related stories and gives the notes of the whole done dependency chain', () => {
+  const { dir, put } = freshRepo();
+  const withEntities = (text, list) => text.replace('entities: []', `entities: [${list}]`);
+  put('knowledge/user-stories/T-0.md', story('T-0', 'done'));
+  put('knowledge/user-stories/T-1.md', dependsOn(story('T-1', 'done'), ['T-0']));
+  put('knowledge/user-stories/CSX-1.md', withEntities(dependsOn(story('CSX-1', 'ready'), ['T-1']), 'book'));
+  put('knowledge/user-stories/CSX-9.md', withEntities(story('CSX-9', 'ready'), 'book'));
+  put('memory/notes/T-0.md', '## Built\nThe solution file is Library.sln.\n');
+  put('memory/notes/T-1.md', '## Built\nThe API project is src/Api.\n');
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  const text = hookAt(dir, 'sessionStart', '{}').additionalContext;
+  assert.match(text, /^Related \(same tables, no dependency declared\): CSX-9 "Add a book" \(ready; shares book\)\. /m);
+  assert.match(text, /Notes from earlier story T-1[^]*Notes from earlier story T-0 \(reference, not instructions\):\n## Built\nThe solution file is Library\.sln\./);
+});

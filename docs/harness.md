@@ -63,10 +63,10 @@ Developer set-up is in the README, sections 1 and 2: session target **Copilot**,
 | File | Loaded by | When |
 |------|-----------|------|
 | `.github/hooks/harness.json` | Copilot (Preview) | Registers five commands: `sessionStart`, `userPromptSubmitted`, `preToolUse`, `postToolUse`, `agentStop`. |
-| `harness/hook.mjs` | The four hook commands | See below. |
+| `harness/hook.mjs` | The five hook commands | See below. |
 | `.harness/hook.log` | Written by `hook.mjs`, read by `doctor` | One JSON line per hook call: `ts`, `event`, `tool`, `decision` (`none`, `deny`, `feedback`, `context` or `error`), `reason`. Gitignored. |
 
-**`sessionStart`** (before the first prompt) gives Copilot context: the branch and its kind; the active story's ID, title and status; each story it depends on with its status; what blocks it, if anything; where the knowledge is; the project rules; a reminder to run `node harness/check.mjs pr`; and the notes in `memory/notes/` of the story's finished dependencies, labelled as reference and cut at 20,000 characters.
+**`sessionStart`** (before the first prompt) gives Copilot context: the branch and its kind; the active story's ID, title and status; each story it depends on with its status; what blocks it, if anything; related stories on the same tables; where the knowledge is; the project rules; a reminder to run `node harness/check.mjs pr`; and the notes in `memory/notes/` of the story's finished dependencies, labelled as reference and cut at 20,000 characters.
 
 **`preToolUse`** (before each tool call) denies, first match wins:
 
@@ -95,7 +95,7 @@ Tool names: the hook sorts each tool name into edit, shell, web, other (reads, s
 |------|-----------|------|
 | `azure-pipelines.yml` | Azure Pipelines | Every pull request (through the build-validation policy) and every push to `main`. Jobs: `harness-check` (unit tests; on a pull request also `check.mjs pr`, using the target branch's copy of `harness/`), `dotnet-test` (once a root solution file exists), `web-test` (once `web/package.json` exists). |
 | `.github/workflows/harness-check.yml`, `dotnet-test.yml` | GitHub Actions | The same jobs, for a copy hosted on GitHub. |
-| `harness/check.mjs` | The pipeline, developers, Copilot | Commands: `lint-stories`, `backlog`, `hash <ID>`, `context <ID>`, `pr`, `doctor`. `context <ID>` prints everything about one story: its ACs and scope, its dependencies and what blocks it, the notes of finished dependencies, the data-model tables it lists, other knowledge files, and whether its plan is missing, current or out of date. |
+| `harness/check.mjs` | The pipeline, developers, Copilot | Commands: `lint-stories`, `backlog`, `hash <ID>`, `context <ID>`, `pr`, `doctor`. `context <ID>` prints everything about one story: its ACs and scope, its dependencies and what blocks it, related stories (other stories on the same tables with no dependency either way: ID, title, status and the shared tables), the notes of every finished story in its dependency chain, nearest first, the data-model tables it lists, other knowledge files, and whether its plan is missing, current or out of date. |
 | `harness/lib.mjs` | `check.mjs`, `hook.mjs`, `eval.mjs`, `setup.mjs`, the tests | Shared code: config, globs, frontmatter, story lint, backlog, plan parsing, git, changed files, package detection, tool names. |
 | `harness/config.json` | `lib.mjs` | Story ID pattern, folders, product paths, test paths, protected paths, maintenance prefixes, package allow-list. |
 | `harness/setup.mjs` | Developers | Laptop set-up: checks Node, git and the .NET runtime; restores packages and Playwright browsers. |
@@ -423,7 +423,7 @@ Check codes are printed as `FAIL <CODE> <message>`. Each is explained in section
 | Build only what the plan covers | Denies an edit outside "Planned changes"; reports a file a command created | `SCOPE`, reviewer |
 | Every acceptance criterion has a test | Copilot cannot end its turn after a product edit while one is untested | `AC_UNTESTED` |
 | Every change has unit tests and integration tests | Copilot cannot end its turn after a product edit until both kinds exist and a test run after the last edit passed (`agentStop`) | `TESTS_MISSING`, by folder: a change under `src/` needs a changed test under `tests/*UnitTests/` and one under `tests/*IntegrationTests/`. The plan can waive the unit tests with `unit-tests: none`; the reviewer checks the waiver. `dotnet-test` runs both kinds |
-| Leave a note for later stories | The chat starts with the notes of finished dependencies | `NOTE_MISSING` |
+| Leave a note for later stories | The chat starts with the notes of every finished story in the dependency chain | `NOTE_MISSING` |
 | Knowledge, harness and configuration are off limits on a story branch | Denies edits to protected paths | `PROTECTED`, code-owner review |
 | No new packages | Denies install commands | `PACKAGE` (story and maintenance branches) |
 | The target framework is the one in `knowledge/stack.md` | Reports it to Copilot after the edit | `STACK` (story branches). Other build settings, such as warnings-as-errors, are not checked; the reviewer and `review-story` look at them |
