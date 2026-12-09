@@ -277,7 +277,7 @@ test('the eval fixture has a unit-test project and an integration-test project',
 test('the skills carry the corrections from the live run', () => {
   const plan = read('.github/skills/plan-story/SKILL.md');
   assert.match(plan, /never `harness\/config\.json`/, 'plan-story: config.json is not a source');
-  assert.match(plan, /`lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`/, 'plan-story: the commands that exist');
+  assert.match(plan, /`lint-stories`, `backlog`, `hash`, `context`, `pr`, `usage` and `doctor`/, 'plan-story: the commands that exist');
   assert.match(plan, /Do not copy a name from an example/, 'plan-story: names the knowledge does not give');
 
   const build = read('.github/skills/implement-story/SKILL.md');
@@ -298,7 +298,7 @@ test('the skills carry the corrections from the live run', () => {
 test('the story skills start from the context command, and the reference names it and the per-message hook', () => {
   for (const file of ['plan-story', 'implement-story', 'review-story', 'story-change-impact'])
     assert.ok(read(`.github/skills/${file}/SKILL.md`).includes('node harness/check.mjs context <ID>'), `${file}: the context command`);
-  assert.match(read('.github/skills/plan-story/SKILL.md'), /six commands and no others: `lint-stories`, `backlog`, `hash`, `context`, `pr` and `doctor`/);
+  assert.match(read('.github/skills/plan-story/SKILL.md'), /seven commands and no others: `lint-stories`, `backlog`, `hash`, `context`, `pr`, `usage` and `doctor`/);
   const reference = read('docs/harness.md');
   for (const needed of ['**`userPromptSubmitted`**', '`context <ID>`', 'hook.mjs                  sessionStart, userPromptSubmitted, preToolUse, postToolUse, agentStop', '**`agentStop`**'])
     assert.ok(reference.includes(needed), `docs/harness.md: ${needed}`);
@@ -311,4 +311,20 @@ test('the reference and the README say what the live run proved', () => {
   assert.doesNotMatch(reference, /Not yet confirmed: that `postToolUse` output reaches the model/);
   assert.match(read('README.md'), /a whole story/);
   assert.doesNotMatch(read('README.md'), /Not yet proven live: building a whole story/);
+});
+
+test('what every model call carries stays inside its token budget', () => {
+  // Copilot resends these with every call of every chat, so each token here is paid 40 to 60 times per story.
+  const tokens = (chars) => Math.ceil(chars / 4);
+  const constitution = read('.github/copilot-instructions.md').length;
+  const skills = readdirSync(join(ROOT, '.github/skills')).reduce((sum, name) => {
+    const { data } = parseFrontmatter(read(`.github/skills/${name}/SKILL.md`));
+    return sum + name.length + String(data.description ?? '').length;
+  }, 0);
+  assert.ok(tokens(constitution) <= 1900, `constitution: ${tokens(constitution)} tokens`);
+  assert.ok(tokens(skills) <= 1800, `skill names and descriptions: ${tokens(skills)} tokens`);
+  // Story context with each message and at chat start: the limits the hook cuts at.
+  const hook = read('harness/hook.mjs');
+  assert.match(hook, /^const NOTES_LIMIT = 8000;/m);
+  assert.match(hook, /^const PROMPT_LIMIT = 3600;/m);
 });

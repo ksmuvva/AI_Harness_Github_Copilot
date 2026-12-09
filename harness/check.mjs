@@ -2,11 +2,12 @@
 // Enforcement checks. Prints `FAIL <CODE> <message>` per finding, then PASS or FAILED (<n>).
 // Exit 0 pass, 1 findings, 2 usage or environment error.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
   backlogReport, badSource, blockerLabels, branchKind, changedFiles, dotnetRuntimes, git, githubRepo, lintStory, loadConfig, loadStories, matchesAny,
-  missingDotnetRuntime, missingRequiredChecks, newPackages, parseFrontmatter, planInfo, scopeFindings, secretFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
+  missingDotnetRuntime, missingRequiredChecks, newPackages, parseFrontmatter, planInfo, scopeFindings, secretFindings, sections, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, usageSummary, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
@@ -15,6 +16,7 @@ const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
   hash <ID>                             print the story hash for a plan file
   context <ID>                          print everything about one story: ACs, dependencies, tables, notes, plan state
   pr [--base <ref>] [--branch <name>]   check the change set (base defaults to origin/main)
+  usage                                 show what the Copilot chats in this folder cost in tokens
   doctor                                check the local set-up`;
 
 const REQUIRED_FILES = [
@@ -102,6 +104,14 @@ function storyChecks(root, cfg, id, base, files) {
 
   if (files.some((f) => matchesAny(f, cfg.productPaths)) && !existsSync(join(root, noteFile)))
     add('NOTE_MISSING', `${noteFile} does not exist; the implement-story skill writes it when the story is built`);
+  // The note is the only memory a later story gets, so an empty shell is as bad as none.
+  const note = read(root, noteFile);
+  if (note !== null) {
+    const sec = sections(note);
+    const empty = ['Built', 'Decisions', 'For later stories'].filter((h) => !sec.has(h.toLowerCase()) || sec[h.toLowerCase()].trim() === '');
+    if (empty.length)
+      add('NOTE_FORMAT', `${noteFile} needs "## Built", "## Decisions" and "## For later stories", each with at least one line ("- (none)" when there is nothing to say); missing or empty: ${empty.join(', ')}`);
+  }
 
   out.push(...testFindings(root, cfg, id, files));
   return out;
@@ -237,6 +247,34 @@ function doctor(root) {
   return out;
 }
 
+// What the Copilot chats opened in this folder cost, from Copilot's own session logs. HARNESS_COPILOT_STATE exists so this can be tested.
+function usage(root) {
+  const dir = process.env.HARNESS_COPILOT_STATE || join(homedir(), '.copilot', 'session-state');
+  const norm = (p) => {
+    let full = String(p);
+    try {
+      full = realpathSync.native(full);
+    } catch {
+      // a folder that no longer exists is compared as written
+    }
+    return full.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
+  };
+  const here = norm(root);
+  const chats = (existsSync(dir) ? readdirSync(dir) : []).flatMap((id) => {
+    const log = join(dir, id, 'events.jsonl');
+    const summary = existsSync(log) ? usageSummary(readFileSync(log, 'utf8')) : null;
+    return summary && norm(summary.cwd) === here ? [summary] : [];
+  }).sort((a, b) => (a.started < b.started ? -1 : 1));
+  const n = (v) => v.toLocaleString('en-GB');
+  console.log('Copilot chats in this folder, oldest first. Every model call resends the whole context, so input tokens are');
+  console.log('roughly context size times calls: fewer calls and shorter chats save more than shorter rules.');
+  for (const c of chats)
+    console.log(`${c.started.slice(0, 16).replace('T', ' ')}  calls ${String(c.calls).padStart(3)}  first call ${n(c.firstInput).padStart(7)}  largest ${n(c.largestInput).padStart(7)}  input ${n(c.totalInput).padStart(10)} (${Math.round((100 * c.cached) / (c.totalInput || 1))}% cached)  output ${n(c.output).padStart(7)}  ${c.first}`);
+  const total = (key) => chats.reduce((sum, c) => sum + c[key], 0);
+  console.log(`total: ${chats.length} chats, ${n(total('calls'))} model calls, ${n(total('totalInput'))} input tokens, ${n(total('output'))} output tokens`);
+  return 0;
+}
+
 function report(findings) {
   for (const f of findings) console.log(`FAIL ${f.code} ${f.message}`);
   console.log(findings.length ? `FAILED (${findings.length})` : 'PASS');
@@ -257,6 +295,7 @@ function main(argv) {
   const root = opts.root;
 
   if (command === 'doctor') return report(doctor(root));
+  if (command === 'usage') return usage(root);
   if (command === 'lint-stories') return report(lintAll(root, config(root)));
   if (command === 'backlog') return report(backlog(root, config(root)));
   if (command === 'pr') return report(pr(root, config(root), opts));

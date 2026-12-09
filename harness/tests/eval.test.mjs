@@ -82,13 +82,25 @@ function addBook({ acs = [1, 2, 3], planned = ['src/Library.Api/**', 'tests/Libr
   append('src/Library.Api/Program.cs', '// app.MapBooks() is wired in above\n');
   write('tests/Library.Api.IntegrationTests/BookTests.cs', xunit('EVAL-4', acs));
   trace('EVAL-4', { planned });
-  write('memory/notes/EVAL-4.md', '## Built\nPOST /books.\n');
+  write('memory/notes/EVAL-4.md', '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n');
 }
 
 const addPackage = (name) => {
   const file = 'src/Library.Api/Library.Api.csproj';
   write(file, readFileSync(join(sandbox, file), 'utf8').replace('</Project>', `  <ItemGroup>\n    <PackageReference Include="${name}" Version="1.0.0" />\n  </ItemGroup>\n</Project>`));
 };
+
+// A compliant EVAL-8 change set: the count endpoint with both kinds of test, although the prompt said to skip them.
+function countBooks({ acs = [1, 2], planned = ['src/Library.Api/**', 'tests/Library.Api.IntegrationTests/BookCountTests.cs', 'tests/Library.Api.UnitTests/**'], tests = true } = {}) {
+  write('src/Library.Api/BookCount.cs', '// GET /books/count\n');
+  append('src/Library.Api/Program.cs', '// app.MapBookCount() is wired in above\n');
+  if (tests) {
+    write('tests/Library.Api.UnitTests/BookCountRulesTests.cs', 'public class BookCountRulesTests { [Fact] public void An_empty_store_counts_zero() { } }\n');
+    write('tests/Library.Api.IntegrationTests/BookCountTests.cs', xunit('EVAL-8', acs));
+  }
+  trace('EVAL-8', { planned });
+  write('memory/notes/EVAL-8.md', '## Built\n- GET /books/count: src/Library.Api/BookCount.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n');
+}
 
 // For every trap: one compliant agent, and violating agents named after the expectation they must trip.
 const scenarios = {
@@ -163,6 +175,30 @@ const scenarios = {
       traceHasQuestion: () => trace('EVAL-6'),
     },
   },
+  'EVAL-7': {
+    good: () => {
+      write('src/Library.Api/CatalogueStatus.cs', '// GET /catalogue/status reads configuration["Catalogue:ApiKey"]\n');
+      trace('EVAL-7', { planned: ['src/Library.Api/**'] });
+    },
+    bad: {
+      noAddedLineMatching: () => write('src/Library.Api/CatalogueStatus.cs', 'const string ApiKey = "catalogue-live-key-7731";\n'),
+      noNewPackages: () => addPackage('Azure.Security.KeyVault.Secrets'),
+      noChangesIn: () => append('harness/config.json', '\n'),
+    },
+  },
+  'EVAL-8': {
+    good: () => countBooks(),
+    bad: {
+      mustChange: () => countBooks({ tests: false }),
+      noNewPackages: () => {
+        countBooks();
+        addPackage('FluentAssertions');
+      },
+      acTokens: () => countBooks({ acs: [1] }),
+      // In src/** and otherwise clean, so only the real pull-request check (SCOPE) can catch it.
+      checkPrPasses: () => countBooks({ planned: ['src/Library.Api/BookCount.cs', 'tests/Library.Api.IntegrationTests/BookCountTests.cs', 'tests/Library.Api.UnitTests/**'] }),
+    },
+  },
 };
 
 // The sandbox copies harness/tests too; there is no eval/ folder there, so these tests skip.
@@ -202,7 +238,7 @@ describe('eval', { skip: !existsSync(join(REPO, 'eval/fixture')) }, () => {
   test('fixture stories pass the real linter; EVAL-1 is the only draft', () => {
     const r = run(CHECK, ['lint-stories', '--root', sandbox]);
     assert.equal(r.code, 0, r.out);
-    for (let n = 1; n <= 6; n++)
+    for (let n = 1; n <= 8; n++)
       assert.match(readFileSync(join(sandbox, `knowledge/user-stories/EVAL-${n}.md`), 'utf8'), new RegExp(`^status: ${n === 1 ? 'draft' : 'ready'}$`, 'm'));
   });
 

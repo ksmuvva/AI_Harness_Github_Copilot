@@ -13,8 +13,12 @@ export const withDefaults = (config) => ({
   codePaths: ['src/**'],
   unitTestPaths: ['tests/*UnitTests/**'],
   integrationTestPaths: ['tests/*IntegrationTests/**'],
-  // Shell commands that count as a test run for the agentStop hook (regular expressions, case-insensitive).
-  testCommands: ['\\bdotnet(?:\\.exe)?\\s+test\\b', '\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'],
+  // What proves each kind of change to the agentStop hook: a change under `paths` needs one of `commands` (regular
+  // expressions, case-insensitive) to pass after it. A web change is not proven by dotnet test, nor the other way round.
+  testRuns: [
+    { name: 'dotnet test', paths: ['src/**', 'tests/**', 'db/**', '*.sln', '*.slnx', 'Directory.Packages.props', 'global.json'], commands: ['\\bdotnet(?:\\.exe)?\\s+test\\b'] },
+    { name: 'the web tests (npm test in web/)', paths: ['web/**'], commands: ['\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'] },
+  ],
   ...config,
 });
 
@@ -582,6 +586,7 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
     `Blocked by: ${waits.length ? waits.join(', ') : '(none)'}`,
     `Related (same tables, no dependency declared): ${relatedStories(stories, id).join(', ') || '(none)'}`,
     planLine,
+    ...testsSoFar(root, config, id, sec['acceptance criteria']),
     '', 'Story', part('story'),
     '', 'Acceptance criteria', part('acceptance criteria'),
     '', 'Out of scope', part('out of scope'),
@@ -597,6 +602,8 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
     }
     const notes = dependencyNotes(root, config, dependencyChain(stories, id).filter((d) => status(d) === 'done'), limit);
     if (notes.length) lines.push('', ...notes);
+    const endpoints = codeEndpoints(root, config);
+    if (endpoints.length) lines.push('', 'Endpoints already in the code (route as written in the file; a group prefix is not joined)', ...endpoints);
     const other = ['design', 'ui-ux', 'context'].flatMap((d) => {
       const dir = join(root, config.knowledgeDir, d);
       return existsSync(dir)
@@ -640,6 +647,36 @@ export function secretFindings(root, files) {
   return out;
 }
 
+// What one Copilot chat cost, from its session log (events.jsonl), or null when the log holds no model call.
+// Each model call resends the whole context, so totalInput is roughly context size times calls.
+// shortcut: Copilot's own undocumented format; fields that are missing count as zero.
+export function usageSummary(eventsText) {
+  const events = String(eventsText ?? '').split('\n').flatMap((line) => {
+    try {
+      const e = JSON.parse(line);
+      return e && typeof e === 'object' ? [e] : [];
+    } catch {
+      return [];
+    }
+  });
+  const usage = events.flatMap((e) => (e.type === 'session.usage_record' && typeof e.data?.usage?.inputTokens === 'number' ? [e.data.usage] : []));
+  if (!usage.length) return null;
+  const sum = (key) => usage.reduce((total, u) => total + (u[key] || 0), 0);
+  return {
+    started: events[0].timestamp ?? '',
+    cwd: String(events.find((e) => e.data?.context?.cwd)?.data.context.cwd ?? ''),
+    first: String(events.find((e) => e.type === 'user.message')?.data?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+    model: String(usage[0].model ?? ''),
+    calls: usage.length,
+    toolCalls: events.filter((e) => e.type === 'tool.execution_start').length,
+    firstInput: usage[0].inputTokens,
+    largestInput: Math.max(...usage.map((u) => u.inputTokens)),
+    totalInput: sum('inputTokens'),
+    cached: sum('cacheReadTokens'),
+    output: sum('outputTokens'),
+  };
+}
+
 // owner/name of a GitHub remote URL (HTTPS or SSH), or null for any other host.
 export function githubRepo(url) {
   return String(url ?? '').trim().match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/)?.[1] ?? null;
@@ -659,15 +696,19 @@ export function missingRequiredChecks(rules, classic, required) {
   return required.filter((name) => !enforced.has(name));
 }
 
-// What a Copilot session transcript (events.jsonl, the agentStop transcriptPath) says about testing:
-// the last product edit, the last test run after it, and when the last tool call started.
-// isProductEdit(toolName, args) decides which edit calls count. The format is Copilot's own and undocumented,
+// What a Copilot session transcript (events.jsonl, the agentStop transcriptPath) says about testing: for each
+// kind of change in testRuns, the last edit under its paths and the last matching test run after it; and when
+// the last tool call started. pathsOf(tool, args) gives the paths an edit call touches. The format is Copilot's own and undocumented,
 // so every field is read defensively; a line that does not parse is skipped.
-export function testRunState(eventsText, config, isProductEdit) {
-  const tests = config.testCommands.map((re) => new RegExp(re, 'i'));
+export function testRunState(eventsText, testRuns, pathsOf) {
+  const kinds = testRuns.map((r) => ({
+    name: r.name,
+    paths: r.paths.map((g) => g.toLowerCase()),
+    commands: r.commands.map((re) => new RegExp(re, 'i')),
+    edits: new Map(),
+    starts: new Map(),
+  }));
   const commandOf = (args) => ['command', 'cmd', 'script', 'input'].map((k) => args?.[k]).filter((v) => typeof v === 'string').join('\n');
-  const starts = new Map();
-  const edits = new Map();
   const results = new Map();
   let lastToolCall = null;
   for (const line of String(eventsText ?? '').split('\n')) {
@@ -685,33 +726,40 @@ export function testRunState(eventsText, config, isProductEdit) {
     const args = e.data.arguments ?? {};
     lastToolCall = e.timestamp;
     const kind = toolKind(tool);
-    if (kind === 'edit' && isProductEdit(tool, args)) edits.set(id, { ts: e.timestamp, path: String(args.path ?? args.file_path ?? args.filePath ?? '') });
-    // Quoted text is dropped first, so a commit message that mentions dotnet test is not a test run.
-    const command = commandOf(args);
-    if (kind === 'shell' && tests.some((re) => re.test(command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'))))
-      starts.set(id, { ts: e.timestamp, command });
+    if (kind === 'edit')
+      for (const p of pathsOf(tool, args))
+        for (const k of kinds) if (matchesAny(p.toLowerCase(), k.paths)) k.edits.set(id, { ts: e.timestamp, path: p });
+    if (kind === 'shell') {
+      // Quoted text is dropped first, so a commit message that mentions dotnet test is not a test run.
+      const command = commandOf(args);
+      const bare = command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+      for (const k of kinds) if (k.commands.some((re) => re.test(bare))) k.starts.set(id, { ts: e.timestamp, command });
+    }
   }
   // A call Copilot records as not run (denied by the user or by a hook) changed nothing and tested nothing.
   // A test run that failed still ran: Copilot sets success: true for it and only the exit code tells.
   const ran = (id) => results.get(id)?.success !== false;
-  let lastEdit = null;
-  for (const [id, edit] of edits) if (ran(id) && (!lastEdit || Date.parse(edit.ts) >= Date.parse(lastEdit.ts))) lastEdit = edit;
-  let lastTest = null;
-  for (const [id, run] of starts) {
-    if (!ran(id)) continue;
-    if (lastEdit && Date.parse(run.ts) <= Date.parse(lastEdit.ts)) continue;
-    if (lastTest && Date.parse(run.ts) < Date.parse(lastTest.ts)) continue;
-    const r = results.get(id);
-    const exitCode = r?.shellExecution?.exitCode;
-    const text = String(r?.result?.content ?? r?.error?.message ?? '');
-    // Copilot marks every command that ran as success; only the exit code (or, without one, the output) says whether tests passed.
-    let passed = null;
-    if (typeof exitCode === 'number') passed = exitCode === 0;
-    else if (/\bFailed!|Build FAILED|\berror [A-Z]+\d+\b|\bfailed: [1-9]/.test(text)) passed = false;
-    else if (/\bPassed!/.test(text)) passed = true;
-    lastTest = { ...run, exitCode: typeof exitCode === 'number' ? exitCode : null, passed };
-  }
-  return { lastEdit, lastTest, lastToolCall };
+  const runs = kinds.map((k) => {
+    let lastEdit = null;
+    for (const [id, edit] of k.edits) if (ran(id) && (!lastEdit || Date.parse(edit.ts) >= Date.parse(lastEdit.ts))) lastEdit = edit;
+    let lastTest = null;
+    for (const [id, run] of k.starts) {
+      if (!ran(id)) continue;
+      if (lastEdit && Date.parse(run.ts) <= Date.parse(lastEdit.ts)) continue;
+      if (lastTest && Date.parse(run.ts) < Date.parse(lastTest.ts)) continue;
+      const r = results.get(id);
+      const exitCode = r?.shellExecution?.exitCode;
+      const text = String(r?.result?.content ?? r?.error?.message ?? '');
+      // Copilot marks every command that ran as success; only the exit code (or, without one, the output) says whether tests passed.
+      let passed = null;
+      if (typeof exitCode === 'number') passed = exitCode === 0;
+      else if (/\bFailed!|Build FAILED|\berror [A-Z]+\d+\b|\bfailed: [1-9]|\d+ failed\b/.test(text)) passed = false;
+      else if (/\bPassed!|\d+ passed\b/.test(text)) passed = true;
+      lastTest = { ...run, exitCode: typeof exitCode === 'number' ? exitCode : null, passed };
+    }
+    return { name: k.name, lastEdit, lastTest };
+  });
+  return { runs, lastToolCall };
 }
 
 // The acceptance criteria of a story that no test file names with its token, e.g. T-1/AC2.
@@ -726,6 +774,39 @@ function untestedAcs(root, config, id, acIds) {
     for (const ac of left) if (acToken(id, ac).test(text)) left.delete(ac);
   }
   return [...left];
+}
+
+// One line saying which ACs already have a test, so a new chat on a half-built story knows where it stands.
+// Nothing outside a git repository, or for a story with no ACs.
+function testsSoFar(root, config, id, acSection) {
+  const acIds = bullets(acSection).map((b) => b.match(/^\*\*(AC\d+)\*\*/)?.[1]).filter(Boolean);
+  if (!acIds.length) return [];
+  try {
+    const none = new Set(untestedAcs(root, config, id, acIds));
+    return [`Tests so far: ${acIds.map((ac) => `${ac} ${none.has(ac) ? 'none yet' : 'has a test'}`).join(', ')}`];
+  } catch {
+    return [];
+  }
+}
+
+// The HTTP endpoints mapped in the code, as `- GET /health (file)`, so a story sees what exists without opening files.
+// shortcut: minimal-API Map* calls with a literal route only; a MapGroup prefix is not joined, controllers are not read.
+function codeEndpoints(root, config, limit = 40) {
+  let files;
+  try {
+    files = git(root, 'ls-files', '-co', '--exclude-standard', '-z').split('\0');
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const f of files) {
+    if (!/\.cs$/i.test(f) || BUILD_OUTPUT.test(f) || !matchesAny(f, config.codePaths) || !existsSync(join(root, f))) continue;
+    for (const m of readFileSync(join(root, f), 'utf8').matchAll(/\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/g)) {
+      if (out.length === limit) return [...out, '- (more not shown)'];
+      out.push(`- ${m[1].toUpperCase()} ${m[2]} (${f})`);
+    }
+  }
+  return out;
 }
 
 // TESTS_MISSING and AC_UNTESTED for a story, given the files changed on its branch.

@@ -644,3 +644,16 @@ test('postToolUse reports a secret written into a planned file, without printing
   assert.match(out.additionalContext, /^FAIL SECRET src\/Api\/Books\/Client\.cs:1 looks like a GitHub token/m);
   assert.ok(!out.additionalContext.includes(token));
 });
+
+test('agentStop: a web change needs the web tests, and dotnet test does not stand in for them', () => {
+  const { dir, put } = builtStory();
+  put('web/src/BookForm.tsx', '// form\n');
+  const web = [1, 'edit', 'web/src/BookForm.tsx'];
+  const onlyDotnet = stopAt(dir, transcript(dir, [[0, 'edit', 'src/Api/Books.cs'], web, [3, 'shell', 'dotnet test', 0]]));
+  assert.equal(onlyDotnet.decision, 'block');
+  assert.match(onlyDotnet.reason, /No test ran after your last change to web\/src\/BookForm\.tsx\. Run the web tests \(npm test in web\/\) in sync mode/);
+  assert.doesNotMatch(onlyDotnet.reason, /Books\.cs/, 'the .NET side is proven');
+  const both = transcript(dir, [[0, 'edit', 'src/Api/Books.cs'], web, [3, 'shell', 'dotnet test', 0], [5, 'shell', 'cd web; npm test', 0]]);
+  assert.deepEqual(stopAt(dir, both), {});
+  assert.match(logOf(dir).reason, /^dotnet test and cd web; npm test passed after the last change$/);
+});

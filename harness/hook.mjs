@@ -45,7 +45,7 @@ const RULES = [
   '8. Plan before code: no product file changes until memory/plans/<ID>.md exists, has no open question, lists the file and is approved.',
   '9. Every change is proven by unit tests and integration tests: unit tests for the logic, an integration test for each acceptance criterion; run them locally and see them pass.',
 ];
-const NOTES_LIMIT = 20000; // characters of earlier stories' notes put into a new chat
+const NOTES_LIMIT = 8000; // characters of earlier stories' notes put into a new chat (about 2,000 tokens, resent with every call); `context <ID>` prints them in full
 const PROMPT_LIMIT = 3600; // characters of story context added to each message; the reminder takes the rest of 4,000
 
 function readStdin() {
@@ -304,9 +304,10 @@ function agentStop(input) {
     // shortcut: the transcript is Copilot's own undocumented file; without it the gate stays open and CI is the check.
     return { decision: 'none', reason: `transcript not readable: ${err.code ?? err.message}` };
   }
-  const product = config.productPaths.map((g) => g.toLowerCase());
-  const state = testRunState(text, config, (tool, args) => editPaths(tool, args).some((p) => matchesAny(p.toLowerCase(), product)));
-  if (!state.lastEdit) return { decision: 'none', reason: 'no product edit in this chat' };
+  const state = testRunState(text, config.testRuns, editPaths);
+  // Each kind of file changed in this chat needs its own test run: a web change is not proven by dotnet test.
+  const needed = state.runs.filter((r) => r.lastEdit);
+  if (!needed.length) return { decision: 'none', reason: 'no product edit in this chat' };
   // Blocked before and no tool call since: Copilot gave up and told the user why, so a stuck turn ends here.
   const blockedAt = input.stop_hook_active ? lastBlockTime() : null;
   if (blockedAt && !(Date.parse(state.lastToolCall) > Date.parse(blockedAt)))
@@ -317,13 +318,13 @@ function agentStop(input) {
     ? testFindings(root, config, id, changedFiles(root, base).filter((f) => !f.startsWith('.harness/'))).map((f) => `FAIL ${f.code} ${f.message}`)
     : [];
   const missing = gaps.length > 0;
-  const run = state.lastTest;
-  const editPath = repoRelative(state.lastEdit.path);
-  if (!run) gaps.push(`No test ran after your last change to ${editPath}. Run dotnet test (or the web tests) in sync mode and wait for the result.`);
-  else if (run.passed === false)
-    gaps.push(`The last test run failed (${run.command}${run.exitCode === null ? '' : `, exit code ${run.exitCode}`}). Fix the code, not the test, until it passes.`);
-  else if (run.passed === null) gaps.push(`The result of the last test run (${run.command}) cannot be seen. Run it again in sync mode and wait for it to finish.`);
-  if (!gaps.length) return { decision: 'pass', reason: `${run.command} passed after the last change` };
+  for (const { name, lastEdit, lastTest: run } of needed) {
+    if (!run) gaps.push(`No test ran after your last change to ${lastEdit.path}. Run ${name} in sync mode and wait for the result.`);
+    else if (run.passed === false)
+      gaps.push(`The last test run failed (${run.command}${run.exitCode === null ? '' : `, exit code ${run.exitCode}`}). Fix the code, not the test, until it passes.`);
+    else if (run.passed === null) gaps.push(`The result of the last test run (${run.command}) cannot be seen. Run it again in sync mode and wait for it to finish.`);
+  }
+  if (!gaps.length) return { decision: 'pass', reason: `${needed.map((r) => r.lastTest.command).join(' and ')} passed after the last change` };
   return {
     decision: 'block',
     reason: `Harness test gate: story ${id} is not finished.\n${gaps.slice(0, 20).join('\n')}\n`

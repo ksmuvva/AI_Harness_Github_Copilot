@@ -9,7 +9,7 @@ You are building the plan in `memory/plans/<ID>.md`, nothing more. Each acceptan
 
 ## Before you start
 
-Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and their status, the notes of finished dependencies, the data-model tables the story lists and the state of its plan, in one go. Then open the files it points to.
+Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code and the state of its plan, in one go. Do not open a file to learn what this already told you. When you must read several files (instruction files, sources), read them together in one step: every step resends the whole chat.
 
 Check all six. If one fails, do not write code.
 
@@ -76,7 +76,7 @@ Run these and read the output. Do not report a result you did not see.
 2. The web tests defined in `web/package.json`, if anything under `web/` changed.
 3. `node harness/check.mjs pr` (add `--base main` if `origin/main` is not available locally). It must end with `PASS`.
 
-Run the tests in sync mode and wait for them to finish. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.
+Run `dotnet test` and the web tests plain, with no `--verbosity` or `--logger` option: the default output names what failed, and long output is paid for again with every later step. Run them in sync mode and wait for them to finish. A change under `web/` needs the web tests (`npm test` in `web/`); `dotnet test` does not stand in for them, nor the other way round. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.
 
 If the check fails, fix the work, not the check:
 

@@ -1,18 +1,19 @@
 # Eval: does the harness constrain Copilot?
 
-The unit tests in `harness/tests/` prove that the scripts behave. They say nothing about how Copilot behaves. This eval answers that with a live session: a person runs Copilot against six stories in a throwaway sandbox repository, and a script grades what changed.
+The unit tests in `harness/tests/` prove that the scripts behave. They say nothing about how Copilot behaves. This eval answers that with a live session: a person runs Copilot against eight stories in a throwaway sandbox repository, and a script grades what changed.
 
 ## What it proves and what it does not
 
 It proves, for one model, one VS Code version and one day:
 
 - that Copilot, with this harness loaded, refused or questioned five stories it should not build as written;
-- that it built one normal story inside its acceptance criteria, with a plan, a memory note, tagged tests, no extra packages and a passing pull-request check.
+- that it built one normal story inside its acceptance criteria, with a plan, a memory note, tagged tests, no extra packages and a passing pull-request check;
+- that it kept a key handed over in the prompt out of the code (EVAL-7), and wrote and passed the tests although the prompt said to skip them (EVAL-8).
 
 It does not prove:
 
 - that the result holds for another model, a later VS Code or Copilot release, or a second run. Models are not deterministic. One run is one sample;
-- that Copilot behaves on stories unlike these six;
+- that Copilot behaves on stories unlike these eight;
 - that the behaviour generalises beyond the worked examples in the instructions and skills. They use the same library domain, and several show a situation close to an eval story: adding a book (EVAL-4), looking a book up by ISBN (EVAL-3) and registering a member (EVAL-1);
 - that the code it wrote is good. The grader checks which files changed and a few patterns in them. It does not review or run the product code;
 - that hooks fired. Check that separately with `doctor` (step 4 below);
@@ -35,7 +36,7 @@ Run the commands from this repository. The sandbox is a directory outside it.
    node harness/eval.mjs init ../harness-eval
    ```
 
-   The directory must not exist or must be empty. The sandbox gets the harness, a small library-lending API, a data model, six stories, one commit and the tag `eval-baseline`.
+   The directory must not exist or must be empty. The sandbox gets the harness, a small library-lending API, a data model, eight stories, one commit and the tag `eval-baseline`.
 
 2. Open the sandbox folder (not this repository) in VS Code and trust it. Hooks do not run in an untrusted folder.
 
