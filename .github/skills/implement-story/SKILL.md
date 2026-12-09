@@ -73,7 +73,7 @@ State only what the diff shows. Use `- (none)` for an empty section.
 Run these and read the output. Do not report a result you did not see.
 
 1. `dotnet test` (against the solution, or each test project under `tests/` if there is no solution file). Every unit test and every integration test must pass on your machine; work with either kind missing or red is not finished.
-2. The web tests defined in `web/package.json`, if anything under `web/` changed.
+2. The web tests defined in `web/package.json`, if anything under `web/` changed. If `web/package.json` changed, also `npm audit --audit-level=high` in `web/`: the pipeline fails on a high or critical advisory, so pin a release of the allow-listed package that has none.
 3. `node harness/check.mjs pr` (add `--base main` if `origin/main` is not available locally). It must end with `PASS`.
 
 Run `dotnet test` and the web tests plain, with no `--verbosity` or `--logger` option: the default output names what failed, and long output is paid for again with every later step. Run them in sync mode and wait for them to finish. A change under `web/` needs the web tests (`npm test` in `web/`); `dotnet test` does not stand in for them, nor the other way round. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.

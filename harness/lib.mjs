@@ -36,6 +36,20 @@ const TOOL_KINDS = [
 ];
 export const toolKind = (name) => TOOL_KINDS.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
 
+// Tool arguments as an object. Copilot sends an object, a JSON string, or (apply_patch on some models) the raw
+// patch or command text, which becomes { input }. The hooks and the transcript reader must read them the same way.
+export function toolArgs(raw) {
+  let args = raw ?? {};
+  if (typeof args === 'string') {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      args = { input: args };
+    }
+  }
+  return args && typeof args === 'object' ? args : {};
+}
+
 // Anchored, case-sensitive. '**/' also matches zero directories, so '**/*.sql' matches 'a.sql'.
 export function globToRegExp(glob) {
   let re = '';
@@ -603,7 +617,7 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
     const notes = dependencyNotes(root, config, dependencyChain(stories, id).filter((d) => status(d) === 'done'), limit);
     if (notes.length) lines.push('', ...notes);
     const endpoints = codeEndpoints(root, config);
-    if (endpoints.length) lines.push('', 'Endpoints already in the code (route as written in the file; a group prefix is not joined)', ...endpoints);
+    if (endpoints.length) lines.push('', 'Endpoints already in the code', ...endpoints);
     const other = ['design', 'ui-ux', 'context'].flatMap((d) => {
       const dir = join(root, config.knowledgeDir, d);
       return existsSync(dir)
@@ -723,7 +737,7 @@ export function testRunState(eventsText, testRuns, pathsOf) {
     if (e.type === 'tool.execution_complete') results.set(id, e.data);
     if (e.type !== 'tool.execution_start') continue;
     const tool = String(e.data.toolName ?? '');
-    const args = e.data.arguments ?? {};
+    const args = toolArgs(e.data.arguments);
     lastToolCall = e.timestamp;
     const kind = toolKind(tool);
     if (kind === 'edit')
@@ -755,7 +769,9 @@ export function testRunState(eventsText, testRuns, pathsOf) {
       if (typeof exitCode === 'number') passed = exitCode === 0;
       else if (/\bFailed!|Build FAILED|\berror [A-Z]+\d+\b|\bfailed: [1-9]|\d+ failed\b/.test(text)) passed = false;
       else if (/\bPassed!|\d+ passed\b/.test(text)) passed = true;
-      lastTest = { ...run, exitCode: typeof exitCode === 'number' ? exitCode : null, passed };
+      // Playwright's own words when its browsers are not on the machine: nothing in the code can fix that.
+      const needsSetup = /npx playwright install|Executable doesn't exist/i.test(text);
+      lastTest = { ...run, exitCode: typeof exitCode === 'number' ? exitCode : null, passed, needsSetup };
     }
     return { name: k.name, lastEdit, lastTest };
   });
@@ -790,7 +806,8 @@ function testsSoFar(root, config, id, acSection) {
 }
 
 // The HTTP endpoints mapped in the code, as `- GET /health (file)`, so a story sees what exists without opening files.
-// shortcut: minimal-API Map* calls with a literal route only; a MapGroup prefix is not joined, controllers are not read.
+// A route mapped on a group variable (`var g = app.MapGroup("/books")`) gets the group's prefix.
+// shortcut: minimal-API Map* calls with a literal route only; nested groups and controllers are not read.
 function codeEndpoints(root, config, limit = 40) {
   let files;
   try {
@@ -801,9 +818,12 @@ function codeEndpoints(root, config, limit = 40) {
   const out = [];
   for (const f of files) {
     if (!/\.cs$/i.test(f) || BUILD_OUTPUT.test(f) || !matchesAny(f, config.codePaths) || !existsSync(join(root, f))) continue;
-    for (const m of readFileSync(join(root, f), 'utf8').matchAll(/\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/g)) {
+    const text = readFileSync(join(root, f), 'utf8');
+    const groups = new Map([...text.matchAll(/(\w+)\s*=\s*\w+\.MapGroup\(\s*"([^"]*)"/g)].map((g) => [g[1], g[2].replace(/\/$/, '')]));
+    for (const m of text.matchAll(/(\w+)\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/g)) {
       if (out.length === limit) return [...out, '- (more not shown)'];
-      out.push(`- ${m[1].toUpperCase()} ${m[2]} (${f})`);
+      const route = groups.has(m[1]) ? `${groups.get(m[1])}${m[3] === '/' ? '' : m[3]}` || '/' : m[3];
+      out.push(`- ${m[2].toUpperCase()} ${route} (${f})`);
     }
   }
   return out;

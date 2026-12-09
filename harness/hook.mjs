@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   blockerLabels, branchKind, changedFiles, dependencyChain, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
-  planInfo, relatedStories, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolKind,
+  planInfo, relatedStories, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolArgs, toolKind,
 } from './lib.mjs';
 
 const root = process.cwd();
@@ -211,16 +211,7 @@ function editDenial(config, paths) {
 
 function toolCall(input) {
   const tool = String(input.toolName ?? input.tool_name ?? '');
-  let args = input.toolArgs ?? input.tool_input ?? {};
-  if (typeof args === 'string') {
-    try {
-      args = JSON.parse(args);
-    } catch {
-      args = { input: args }; // a raw patch or command line
-    }
-  }
-  if (!args || typeof args !== 'object') args = {};
-  return { tool, args, kind: toolKind(tool) };
+  return { tool, args: toolArgs(input.toolArgs ?? input.tool_input), kind: toolKind(tool) };
 }
 
 function preToolUse(input) {
@@ -320,6 +311,8 @@ function agentStop(input) {
   const missing = gaps.length > 0;
   for (const { name, lastEdit, lastTest: run } of needed) {
     if (!run) gaps.push(`No test ran after your last change to ${lastEdit.path}. Run ${name} in sync mode and wait for the result.`);
+    else if (run.passed === false && run.needsSetup)
+      gaps.push(`The web tests could not start: Playwright's browsers are not installed. Stop and tell the user to run node harness/setup.mjs; do not retry and do not change the code.`);
     else if (run.passed === false)
       gaps.push(`The last test run failed (${run.command}${run.exitCode === null ? '' : `, exit code ${run.exitCode}`}). Fix the code, not the test, until it passes.`);
     else if (run.passed === null) gaps.push(`The result of the last test run (${run.command}) cannot be seen. Run it again in sync mode and wait for it to finish.`);

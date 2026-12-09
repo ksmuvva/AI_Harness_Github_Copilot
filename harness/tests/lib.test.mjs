@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, usageSummary, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolArgs, toolKind, usageSummary, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -792,7 +792,10 @@ test('storyContext says which ACs already have a test and lists the endpoints in
   write(root, 'src/Api/bin/Debug/Old.cs', 'app.MapDelete("/old", x);\n');
   const text = storyContext(root, config, 'CSX-1');
   assert.match(text, /^Tests so far: AC1 has a test, AC2 none yet$/m);
-  assert.match(text, /^Endpoints already in the code \(route as written in the file; a group prefix is not joined\)\n- POST \/ \(src\/Api\/Books\/BookEndpoints\.cs\)\n- GET \/health \(src\/Api\/Books\/BookEndpoints\.cs\)$/m);
+  // Seen live: a route on a group (`MapGroup("/assets")` then `MapPost("")`) was listed as "POST" with no route.
+  assert.match(text, /^Endpoints already in the code\n- POST \/books \(src\/Api\/Books\/BookEndpoints\.cs\)\n- GET \/health \(src\/Api\/Books\/BookEndpoints\.cs\)$/m);
+  write(root, 'src/Api/Assets/AssetEndpoints.cs', 'var group = app.MapGroup("/assets");\ngroup.MapPost("", Register);\ngroup.MapGet("/{tag}", Find);\n');
+  assert.match(storyContext(root, config, 'CSX-1'), /^- POST \/assets \(src\/Api\/Assets\/AssetEndpoints\.cs\)\n- GET \/assets\/\{tag\} \(src\/Api\/Assets\/AssetEndpoints\.cs\)$/m);
   assert.doesNotMatch(text, /\/old/, 'build output is not code');
   const brief = storyContext(root, config, 'CSX-1', { brief: true });
   assert.match(brief, /^Tests so far: AC1 has a test, AC2 none yet$/m, 'a new chat on a half-built story knows where it stands');
@@ -814,4 +817,15 @@ test('usageSummary adds up the model calls of one chat, and returns null for a l
     calls: 2, toolCalls: 1, firstInput: 48000, largestInput: 52000, totalInput: 100000, cached: 48000, output: 500,
   });
   assert.equal(usageSummary(line('user.message', { content: 'hi' })), null);
+});
+
+test('testRunState: an apply_patch call whose arguments are the patch text itself is an edit', () => {
+  // Seen live (VS Code 1.150, MAI Code 2 Flash): the transcript holds the raw patch, not an object, and the gate saw no edit.
+  const patch = '*** Begin Patch\n*** Update File: src/Api/Program.cs\n@@\n+// x\n*** End Patch';
+  const fromPatch = (tool, args) => [...String(args.input ?? '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map((m) => m[1]);
+  const s = testRunState([start(1, 'a', 'apply_patch', patch), done(2, 'a')].join('\n'), config.testRuns, fromPatch);
+  assert.equal(s.runs[0].lastEdit?.path, 'src/Api/Program.cs');
+  assert.deepEqual(toolArgs('{"path":"a.cs"}'), { path: 'a.cs' });
+  assert.deepEqual(toolArgs(patch), { input: patch });
+  assert.deepEqual(toolArgs(null), {});
 });
