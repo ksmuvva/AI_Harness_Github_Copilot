@@ -211,7 +211,7 @@ test('pr: a maintenance branch may change stories and harness files', () => {
 });
 
 test('pr: a maintenance branch that changes a root build file fails MAINT_PRODUCT', () => {
-  const dir = work({ ...NO_CODE, 'Directory.Build.props': '<Project/>\n' });
+  const dir = work({ ...NO_CODE, 'Directory.Packages.props': '<Project/>\n' });
   assert.deepEqual(pr(dir, 'harness/tidy').codes, ['MAINT_PRODUCT']);
 });
 
@@ -470,6 +470,20 @@ function doctorRepo() {
   return dir;
 }
 
+test('doctor says whether main requires the checks, and only warns when it does not', () => {
+  const noOrigin = check(doctorRepo(), ['doctor']);
+  assert.match(noOrigin.out, /^branch protection: not checked \(no GitHub origin\)$/m);
+  const dir = doctorRepo();
+  git(dir, 'remote', 'add', 'origin', 'https://github.com/org/repo.git');
+  const rules = (contexts) => JSON.stringify({ rules: [{ type: 'required_status_checks', parameters: { required_status_checks: contexts.map((context) => ({ context })) } }], classic: null });
+  const partly = check(dir, ['doctor'], { HARNESS_GH_RULES: rules(['harness-check']) });
+  assert.equal(partly.code, 0, 'a warning, not a failure');
+  assert.match(partly.out, /^NOT PROTECTED: main does not require dotnet-test, web-test before merging; .*README section 2\.4/m);
+  const fully = check(dir, ['doctor'], { HARNESS_GH_RULES: rules(['harness-check', 'dotnet-test', 'web-test']) });
+  assert.match(fully.out, /^branch protection: main requires harness-check, dotnet-test, web-test$/m);
+  assert.doesNotMatch(fully.out, /NOT PROTECTED/);
+});
+
 test('doctor passes on a set-up repo and lists tools and denies', () => {
   const r = check(doctorRepo(), ['doctor']);
   assert.equal(r.code, 0, r.out);
@@ -598,7 +612,8 @@ test('pr: PACKAGE also runs on a maintenance branch', () => {
   const dir = work({ ...NO_CODE, 'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
     'Directory.Build.props': '<Project><ItemGroup><PackageReference Include="Serilog" Version="4.0.0" /></ItemGroup></Project>\n' });
   const r = pr(dir, 'harness/build');
-  assert.deepEqual([...r.codes].sort(), ['MAINT_PRODUCT', 'PACKAGE'], r.out);
+  // Directory.Build.props is protected, so a maintenance branch may change it; the package is still checked.
+  assert.deepEqual(r.codes, ['PACKAGE'], r.out);
 });
 
 test('lint-stories: STORY_DEPENDS for a dependency on a missing story, on itself and in a circle', () => {
@@ -825,7 +840,7 @@ test('pr: STACK when a project file targets another framework than knowledge/sta
 
 test('pr: STACK reads Directory.Build.props and every entry of TargetFrameworks', () => {
   const r = pr(work({ 'Directory.Build.props': csprojFor('net10.0;net11.0', 'TargetFrameworks'), 'memory/plans/CSX-1.md': trace({ planned: ['Directory.Build.props'] }) }, STACK_MD));
-  assert.deepEqual(r.codes, ['STACK'], r.out);
+  assert.deepEqual([...r.codes].sort(), ['PROTECTED', 'STACK'], r.out);
   assert.match(r.out, /Directory\.Build\.props targets net11\.0/);
 });
 

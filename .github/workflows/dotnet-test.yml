@@ -39,6 +39,20 @@ jobs:
           sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
           echo "TEST_POSTGRES=Host=localhost;Username=postgres;Password=postgres" >> "$GITHUB_ENV"
 
+      # The build already stops on a high or critical advisory (Directory.Build.props, with the audit source in
+      # NuGet.config). This repeats the audit from this protected file, so a project file that switches the audit
+      # off still fails here. A non-zero exit means the restore itself failed on an advisory.
+      - name: Vulnerable packages
+        if: steps.solution.outputs.found == 'true'
+        run: |
+          status=0
+          dotnet list package --vulnerable --include-transitive > vulnerable.txt 2>&1 || status=$?
+          cat vulnerable.txt
+          if [ "$status" -ne 0 ] || grep -qiE '\b(high|critical)\b' vulnerable.txt; then
+            echo "A package has a known high or critical vulnerability. Upgrade it, or the package that pulls it in."
+            exit 1
+          fi
+
       # Unit tests and integration tests, the same command a developer runs locally.
       - name: Build and test
         if: steps.solution.outputs.found == 'true'
@@ -69,5 +83,6 @@ jobs:
         working-directory: web
         run: |
           npm ci
+          npm audit --audit-level=high
           npx playwright install --with-deps
           npm test

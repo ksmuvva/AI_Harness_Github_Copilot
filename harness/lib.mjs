@@ -610,6 +610,25 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
 
 export const BUILD_OUTPUT = /(^|\/)(bin|obj|node_modules)\//;
 
+// owner/name of a GitHub remote URL (HTTPS or SSH), or null for any other host.
+export function githubRepo(url) {
+  return String(url ?? '').trim().match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/)?.[1] ?? null;
+}
+
+// The required checks that GitHub does not enforce on a branch. rules: the branch's active ruleset rules
+// (GET repos/{repo}/rules/branches/{branch}); classic: its classic required status checks, or null.
+export function missingRequiredChecks(rules, classic, required) {
+  const enforced = new Set([
+    ...(Array.isArray(rules) ? rules : [])
+      .filter((r) => r?.type === 'required_status_checks')
+      .flatMap((r) => r.parameters?.required_status_checks ?? [])
+      .map((c) => c?.context),
+    ...(Array.isArray(classic?.contexts) ? classic.contexts : []),
+    ...(Array.isArray(classic?.checks) ? classic.checks.map((c) => c?.context) : []),
+  ]);
+  return required.filter((name) => !enforced.has(name));
+}
+
 // What a Copilot session transcript (events.jsonl, the agentStop transcriptPath) says about testing:
 // the last product edit, the last test run after it, and when the last tool call started.
 // isProductEdit(toolName, args) decides which edit calls count. The format is Copilot's own and undocumented,
