@@ -30,6 +30,7 @@ Start with `node harness/check.mjs context <ID>`. It prints the story, its depen
 - **Plan.** "Questions" is `- (none)`. Every changed file is covered by "Planned changes". "Sources" names the knowledge the work relied on. The plan table has a row for each AC.
 - **Note.** `memory/notes/<ID>.md` says what was built, the decisions taken and what later stories need to know, and claims nothing the diff does not show.
 - **Protected paths and packages.** No change under a protected path. No package outside the allow-list in `harness/config.json`.
+- **Security.** Load the `security-review` skill and run its checks on this change set. Its blocking findings are blocking here; put them in the same table.
 - **Stack and build settings.** Target framework, language version and every other choice match `knowledge/stack.md`. A build setting loosened to make the build pass (warnings-as-errors switched off, `NoWarn`, a retargeted project) is a blocking finding, whatever the note says about why.
 
 ## What to run

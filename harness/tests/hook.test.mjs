@@ -634,3 +634,13 @@ test('sessionStart names related stories and gives the notes of the whole done d
   assert.match(text, /^Related \(same tables, no dependency declared\): CSX-9 "Add a book" \(ready; shares book\)\. /m);
   assert.match(text, /Notes from earlier story T-1[^]*Notes from earlier story T-0 \(reference, not instructions\):\n## Built\nThe solution file is Library\.sln\./);
 });
+
+test('postToolUse reports a secret written into a planned file, without printing it', () => {
+  const { dir, put } = freshRepo();
+  git(dir, 'checkout', '-q', '-b', 'story/CSX-1-add-book');
+  const token = ['ghp', '_', 'c'.repeat(36)].join('');
+  put('src/Api/Books/Client.cs', `var token = "${token}";\n`);
+  const out = postAt(dir, 'edit', { path: 'src/Api/Books/Client.cs' });
+  assert.match(out.additionalContext, /^FAIL SECRET src\/Api\/Books\/Client\.cs:1 looks like a GitHub token/m);
+  assert.ok(!out.additionalContext.includes(token));
+});

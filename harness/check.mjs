@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   backlogReport, badSource, blockerLabels, branchKind, changedFiles, dotnetRuntimes, git, githubRepo, lintStory, loadConfig, loadStories, matchesAny,
-  missingDotnetRuntime, missingRequiredChecks, newPackages, parseFrontmatter, planInfo, scopeFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
+  missingDotnetRuntime, missingRequiredChecks, newPackages, parseFrontmatter, planInfo, scopeFindings, secretFindings, storyContext, storyHash, storyIdFromBranch, testFindings, toolKind, withDefaults,
 } from './lib.mjs';
 
 const USAGE = `usage: node harness/check.mjs <command> [--root <dir>]
@@ -151,6 +151,7 @@ function pr(root, cfg, opts) {
       .map((f) => ({ code: 'MAINT_PRODUCT', message: `${f} is product code and must not change on a maintenance branch` })),
     ...newPackages(root, base, files, cfg)
       .map((p) => ({ code: 'PACKAGE', message: `${p.kind} package ${p.name} in ${p.file} is new and not in allowedPackages` })),
+    ...secretFindings(root, files),
   ];
 }
 

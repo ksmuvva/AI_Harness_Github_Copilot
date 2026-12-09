@@ -162,6 +162,7 @@ export function scopeFindings(root, config, id, base, files) {
           if (tf !== want && !tf.startsWith(`${want}-`))
             add('STACK', `${f} targets ${tf} but ${stackFile} says ${want}; set it back and install that SDK, or ask: the stack changes only on a maintenance branch`);
     }
+  out.push(...secretFindings(root, files));
   return out;
 }
 
@@ -609,6 +610,35 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
 }
 
 export const BUILD_OUTPUT = /(^|\/)(bin|obj|node_modules)\//;
+
+// Formats that are almost never anything but a real credential. Kept narrow on purpose: a finding blocks a merge.
+const SECRET_PATTERNS = [
+  ['a private key', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/],
+  ['an AWS access key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/],
+  ['a Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
+  ['an Azure storage key', /AccountKey=[A-Za-z0-9+/]{80,}={0,2}/],
+  ['a Stripe live key', /\b[sr]k_live_[A-Za-z0-9]{20,}/],
+  ['a Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
+];
+
+// SECRET: a credential in a changed file. Reports file, line and kind, never the value, so the log does not leak it too.
+// shortcut: known formats only, not passwords or connection strings in general; the review skill covers the rest.
+export function secretFindings(root, files) {
+  const out = [];
+  for (const f of files) {
+    const full = join(root, f);
+    if (BUILD_OUTPUT.test(f) || !existsSync(full) || statSync(full).size > 1_000_000) continue;
+    const text = readFileSync(full, 'utf8');
+    if (text.includes('\0')) continue; // binary
+    text.split(/\r?\n/).forEach((line, i) => {
+      for (const [kind, re] of SECRET_PATTERNS)
+        if (re.test(line))
+          out.push({ code: 'SECRET', message: `${f}:${i + 1} looks like ${kind}; remove it, rotate it, and read it from configuration or a secret store` });
+    });
+  }
+  return out;
+}
 
 // owner/name of a GitHub remote URL (HTTPS or SSH), or null for any other host.
 export function githubRepo(url) {

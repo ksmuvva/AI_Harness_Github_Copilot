@@ -866,3 +866,12 @@ test('context prints the story context, and fails clearly for a bad or missing s
   assert.equal(bad.code, 2);
   assert.match(bad.out, /context needs a story ID matching/);
 });
+
+test('pr: SECRET on a story branch and on a maintenance branch', () => {
+  const key = ['AKIA', 'Q3EXAMPLEKEY0ABC'].join('');
+  const story = pr(work({ 'src/Api/Books/Aws.cs': `var k = "${key}";\n` }));
+  assert.ok(story.codes.includes('SECRET'), story.out);
+  const maint = pr(work({ ...NO_CODE, 'docs/setup.md': `Use ${key} to sign in.\n` }), 'harness/tidy');
+  assert.deepEqual(maint.codes, ['SECRET'], maint.out);
+  assert.ok(!maint.out.includes(key), 'the value is never printed');
+});

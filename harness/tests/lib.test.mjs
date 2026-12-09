@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -726,4 +726,43 @@ test('missingRequiredChecks reads rulesets and classic branch protection', () =>
   assert.deepEqual(missingRequiredChecks(ruleset, { contexts: ['web-test'] }, required), []);
   assert.deepEqual(missingRequiredChecks([], null, required), required);
   assert.deepEqual(missingRequiredChecks('not an array', 'nonsense', required), required);
+});
+
+// --- SECRET: credentials committed in a changed file ---
+// Every fake secret is joined at run time, so this file holds no literal secret for any scanner to flag.
+
+const FAKE = {
+  'a private key': ['-----BEGIN ', 'RSA PRIVATE KEY-----'].join(''),
+  'an AWS access key': ['AKIA', 'Q3EXAMPLEKEY0ABC'].join(''),
+  'a GitHub token': ['ghp', '_', 'a'.repeat(36)].join(''),
+  'a Slack token': ['xox', 'b-123456789012-abcdefghij'].join(''),
+  'an Azure storage key': ['AccountKey', '=', 'A'.repeat(86), '=='].join(''),
+  'a Stripe live key': ['sk', '_live_', 'b'.repeat(24)].join(''),
+  'a Google API key': ['AIza', 'S'.repeat(35)].join(''),
+};
+
+test('secretFindings names the file, line and kind of each secret, and never prints the value', () => {
+  const root = tempDir();
+  const files = Object.entries(FAKE).map(([kind, value], i) => {
+    const f = `src/Api/S${i}.cs`;
+    write(root, f, `// line 1\nvar x = "${value}";\n`);
+    return { f, kind, value };
+  });
+  const found = secretFindings(root, files.map((x) => x.f));
+  assert.deepEqual(found.map((x) => x.code), files.map(() => 'SECRET'));
+  for (const { f, kind, value } of files) {
+    const m = found.find((x) => x.message.startsWith(`${f}:2 `));
+    assert.ok(m, `${kind} in ${f}`);
+    assert.match(m.message, new RegExp(`looks like ${kind}`));
+    assert.ok(!m.message.includes(value), 'the value is never printed');
+  }
+});
+
+test('secretFindings skips build output, deleted files and clean files, and the harness code itself', () => {
+  const root = tempDir();
+  write(root, 'src/Api/bin/Debug/x.txt', FAKE['a GitHub token']);
+  write(root, 'src/Api/Clean.cs', 'var key = configuration["Api:Key"];\n');
+  assert.deepEqual(secretFindings(root, ['src/Api/bin/Debug/x.txt', 'src/Api/Gone.cs', 'src/Api/Clean.cs']), []);
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  assert.deepEqual(secretFindings(here, ['lib.mjs', 'hook.mjs', 'check.mjs', 'tests/lib.test.mjs']), [], 'the patterns do not match their own source');
 });

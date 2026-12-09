@@ -40,6 +40,7 @@ There is one agent: Copilot. The harness has no custom agents, no prompt files, 
 | `.github/instructions/database.instructions.md` | Copilot | `db/**`, `**/Migrations/**`, `**/*.sql` |
 | `.github/instructions/tests.instructions.md` | Copilot | `tests/**` |
 | `.github/instructions/web.instructions.md` | Copilot | `web/**` |
+| `.github/instructions/security.instructions.md` | Copilot | `src/**`, `web/**`, `db/**` |
 | `.github/skills/<name>/SKILL.md` | Copilot | On demand, when the skill's `description` matches the task, or when the user types `/<name>`. Never always-on. |
 
 Skills shipped:
@@ -50,6 +51,7 @@ Skills shipped:
 | `implement-story` | Workflow | Builds the approved plan, test first, one AC at a time, then writes the note. |
 | `story-change-impact` | Workflow | Brings a plan back in line after the story changed. |
 | `review-story` | Workflow | Read-only review of a story branch against the story, the plan and the knowledge. |
+| `security-review` | Workflow | Read-only security review of a story branch: secrets, input, injection, access to other users' records, authorisation, errors, logs, passwords, CORS and the web client. `review-story` calls it. |
 | `write-user-story` | Backlog | Helps draft one story file on a maintenance branch. |
 | `import-stories` | Backlog | Turns an exported backlog into one draft story file per story. |
 | `analyse-backlog` | Backlog | Finds undeclared dependencies, conflicts, missing prerequisites and knowledge gaps across all stories. |
@@ -258,6 +260,7 @@ All `STORY_*` fixes happen on a maintenance branch, never on the story branch.
 | `PLAN_SOURCES` | The plan has no "Sources" section, lists nothing, or lists a path that is not a file under `knowledge/`. | List the knowledge files the plan was built from. |
 | `SCOPE` | A changed file is not the plan or the note and matches no "Planned changes" glob, or a planned glob starts with a wildcard. | Revert the file. If the story truly needs it, have Copilot update the plan and review the plan again. |
 | `PACKAGE` | A NuGet or npm package that is new compared with the base is not in `allowedPackages`. Also checked on maintenance branches. | Remove it, or get it allow-listed (section 10). |
+| `SECRET` | A changed file holds a known credential format: a private key, or an AWS, GitHub, Slack, Azure storage, Stripe live or Google API key. The message gives file, line and kind, never the value. Also checked on maintenance branches, and after each Copilot edit. | Remove it, rotate it (it is in the branch history), and read it from configuration or a secret store. |
 | `STACK` | A changed project file (`*.csproj`, `*.fsproj`, `*.vbproj`, `*.props`, `*.targets`) has a `TargetFramework` other than the one `knowledge/stack.md` names. Story branches only. | Set it back and install that SDK. The stack changes on a maintenance branch. |
 | `NOTE_MISSING` | Product code changed and `memory/notes/<ID>.md` does not exist. | Have Copilot write the note. |
 | `TESTS_MISSING` | Code under `codePaths` (`src/**`) changed, and the change set holds no unit test under `unitTestPaths` (`tests/*UnitTests/**`), or no integration test under `integrationTestPaths` (`tests/*IntegrationTests/**`). A deleted test does not count. | Write the missing tests. If the change has no logic that can be called on its own, put `unit-tests: none` in the plan's frontmatter; the reviewer decides whether that is true. Integration tests cannot be waived. |
