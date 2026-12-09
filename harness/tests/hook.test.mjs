@@ -657,3 +657,14 @@ test('agentStop: a web change needs the web tests, and dotnet test does not stan
   assert.deepEqual(stopAt(dir, both), {});
   assert.match(logOf(dir).reason, /^dotnet test and cd web; npm test passed after the last change$/);
 });
+
+test('agentStop sees an edit made with apply_patch whose arguments are the patch text', () => {
+  const { dir } = builtStory();
+  const patch = '*** Begin Patch\n*** Update File: src/Api/Books.cs\n@@\n+// x\n*** End Patch';
+  const file = join(dir, '.harness', 'events.jsonl');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ type: 'tool.execution_start', timestamp: '2026-12-09T15:00:00.000Z', data: { toolCallId: 'p', toolName: 'apply_patch', arguments: patch } })}\n`);
+  const out = stopAt(dir, file);
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /No test ran after your last change to src\/Api\/Books\.cs/);
+});

@@ -36,6 +36,20 @@ const TOOL_KINDS = [
 ];
 export const toolKind = (name) => TOOL_KINDS.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
 
+// Tool arguments as an object. Copilot sends an object, a JSON string, or (apply_patch on some models) the raw
+// patch or command text, which becomes { input }. The hooks and the transcript reader must read them the same way.
+export function toolArgs(raw) {
+  let args = raw ?? {};
+  if (typeof args === 'string') {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      args = { input: args };
+    }
+  }
+  return args && typeof args === 'object' ? args : {};
+}
+
 // Anchored, case-sensitive. '**/' also matches zero directories, so '**/*.sql' matches 'a.sql'.
 export function globToRegExp(glob) {
   let re = '';
@@ -723,7 +737,7 @@ export function testRunState(eventsText, testRuns, pathsOf) {
     if (e.type === 'tool.execution_complete') results.set(id, e.data);
     if (e.type !== 'tool.execution_start') continue;
     const tool = String(e.data.toolName ?? '');
-    const args = e.data.arguments ?? {};
+    const args = toolArgs(e.data.arguments);
     lastToolCall = e.timestamp;
     const kind = toolKind(tool);
     if (kind === 'edit')

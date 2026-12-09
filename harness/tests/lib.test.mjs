@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, usageSummary, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolArgs, toolKind, usageSummary, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -814,4 +814,15 @@ test('usageSummary adds up the model calls of one chat, and returns null for a l
     calls: 2, toolCalls: 1, firstInput: 48000, largestInput: 52000, totalInput: 100000, cached: 48000, output: 500,
   });
   assert.equal(usageSummary(line('user.message', { content: 'hi' })), null);
+});
+
+test('testRunState: an apply_patch call whose arguments are the patch text itself is an edit', () => {
+  // Seen live (VS Code 1.150, MAI Code 2 Flash): the transcript holds the raw patch, not an object, and the gate saw no edit.
+  const patch = '*** Begin Patch\n*** Update File: src/Api/Program.cs\n@@\n+// x\n*** End Patch';
+  const fromPatch = (tool, args) => [...String(args.input ?? '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map((m) => m[1]);
+  const s = testRunState([start(1, 'a', 'apply_patch', patch), done(2, 'a')].join('\n'), config.testRuns, fromPatch);
+  assert.equal(s.runs[0].lastEdit?.path, 'src/Api/Program.cs');
+  assert.deepEqual(toolArgs('{"path":"a.cs"}'), { path: 'a.cs' });
+  assert.deepEqual(toolArgs(patch), { input: patch });
+  assert.deepEqual(toolArgs(null), {});
 });

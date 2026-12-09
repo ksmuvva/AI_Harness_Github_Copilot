@@ -1,7 +1,7 @@
 ---
 id: CSX-1
 title: Register an asset
-status: ready
+status: done
 entities: [asset]
 depends-on: [T-1]
 ---

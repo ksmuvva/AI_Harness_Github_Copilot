@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   blockerLabels, branchKind, changedFiles, dependencyChain, dependencyNotes, git, loadConfig, loadStories, matchesAny, parseFrontmatter,
-  planInfo, relatedStories, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolKind,
+  planInfo, relatedStories, scopeFindings, storyContext, storyIdFromBranch, testFindings, testRunState, toolArgs, toolKind,
 } from './lib.mjs';
 
 const root = process.cwd();
@@ -211,16 +211,7 @@ function editDenial(config, paths) {
 
 function toolCall(input) {
   const tool = String(input.toolName ?? input.tool_name ?? '');
-  let args = input.toolArgs ?? input.tool_input ?? {};
-  if (typeof args === 'string') {
-    try {
-      args = JSON.parse(args);
-    } catch {
-      args = { input: args }; // a raw patch or command line
-    }
-  }
-  if (!args || typeof args !== 'object') args = {};
-  return { tool, args, kind: toolKind(tool) };
+  return { tool, args: toolArgs(input.toolArgs ?? input.tool_input), kind: toolKind(tool) };
 }
 
 function preToolUse(input) {
