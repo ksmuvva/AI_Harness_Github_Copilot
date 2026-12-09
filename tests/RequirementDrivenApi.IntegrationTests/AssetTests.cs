@@ -73,4 +73,47 @@ public sealed class AssetTests(WebApplicationFactory<Program> factory) : IClassF
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
+
+    [Fact]
+    [Trait("AC", "CSX-2/AC1")]
+    public async Task Looking_up_an_existing_asset_by_tag_returns_200()
+    {
+        using var isolatedFactory = new WebApplicationFactory<Program>();
+        using var client = isolatedFactory.CreateClient();
+        await client.PostAsJsonAsync("/assets",
+            new { name = "Classroom projector", tag = "A-123455" });
+
+        var response = await client.GetAsync("/assets/A-123455");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(body.RootElement.TryGetProperty("id", out _));
+        Assert.Equal("Classroom projector", body.RootElement.GetProperty("name").GetString());
+        Assert.Equal("A-123455", body.RootElement.GetProperty("tag").GetString());
+    }
+
+    [Fact]
+    [Trait("AC", "CSX-2/AC2")]
+    public async Task Looking_up_a_missing_asset_by_tag_returns_404()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/assets/A-000000");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("AC", "CSX-2/AC3")]
+    public async Task Looking_up_an_asset_with_an_invalid_tag_returns_400()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/assets/A-123456");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(body.RootElement.GetProperty("errors").TryGetProperty("tag", out _));
+    }
 }

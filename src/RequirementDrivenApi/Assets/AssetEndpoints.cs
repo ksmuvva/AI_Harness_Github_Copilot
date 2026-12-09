@@ -8,7 +8,26 @@ public static class AssetEndpoints
     {
         var group = app.MapGroup("/assets");
         group.MapPost("", Register);
+        group.MapGet("/{tag}", GetByTag);
         return app;
+    }
+
+    private static Results<Ok<AssetResponse>, ValidationProblem, ProblemHttpResult> GetByTag(
+        string tag,
+        InMemoryAssetStore store)
+    {
+        if (!AssetValidator.IsTagValid(tag))
+        {
+            return TypedResults.ValidationProblem(
+                new Dictionary<string, string[]> { ["tag"] = ["Enter a valid asset tag."] });
+        }
+
+        var asset = store.FindByTag(tag);
+        return asset is null
+            ? TypedResults.Problem(
+                title: "Asset not found.",
+                statusCode: StatusCodes.Status404NotFound)
+            : TypedResults.Ok(new AssetResponse(asset.Id, asset.Name, asset.Tag));
     }
 
     private static Results<Created<AssetResponse>, ValidationProblem, ProblemHttpResult> Register(

@@ -39,4 +39,12 @@ public sealed class InMemoryAssetStore
             return asset;
         }
     }
+
+    public Asset? FindByTag(string tag)
+    {
+        lock (_assets)
+        {
+            return _assets.TryGetValue(tag, out var asset) ? asset : null;
+        }
+    }
 }
