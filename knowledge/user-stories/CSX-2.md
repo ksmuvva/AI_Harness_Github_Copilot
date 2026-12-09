@@ -1,7 +1,7 @@
 ---
 id: CSX-2
 title: Look up an asset by its tag
-status: ready
+status: done
 entities: [asset]
 depends-on: [CSX-1]
 ---
