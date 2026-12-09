@@ -112,9 +112,17 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 2. Create the branch from `main`: `git switch -c story/CSX-123-create-case main`
 3. In a new chat, send: `Plan story CSX-123`. Copilot writes `memory/plans/CSX-123.md` and stops.
 4. Review the plan. If it lists questions, get them answered by the story owner. Do not let Copilot guess.
-5. Send: `Implement story CSX-123`. Copilot writes a failing test for each acceptance criterion, makes it pass, and leaves a note in `memory/notes/CSX-123.md` for later stories.
+5. Start a **new chat** and send: `Implement story CSX-123`. The plan is on disk, so the new chat loses nothing and every step costs less. Copilot writes a failing test for each acceptance criterion, makes it pass, and leaves a note in `memory/notes/CSX-123.md` for later stories.
 6. Run `dotnet test` (every change needs unit tests and integration tests: the check fails with `TESTS_MISSING` without both, and both must pass on your machine) and `node harness/check.mjs pr`, then open a pull request to `main`. A package with a known high or critical vulnerability stops the build with `NU1903` or `NU1904`: upgrade it, or the package that pulls it in.
 7. After the merge, a code owner sets the story to `done`, which unblocks the stories that depend on it.
+
+### Keep the cost down
+
+Copilot resends the whole chat with every step, so a story costs roughly *context size x steps*. `node harness/check.mjs usage` shows the tokens of each chat opened in this folder.
+
+- One chat per task: plan, implement and review each start in a new chat.
+- Your own VS Code profile is sent with every step too. In **Chat: Open Customizations**, switch off the skills, instructions and MCP servers you do not need for this project: in one measured set-up, 62 skills from the profile cost about 6,000 tokens on every step, more than the whole harness.
+- Do not ask for verbose test output; the default says what failed.
 
 ## More
 

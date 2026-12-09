@@ -10,7 +10,10 @@
   "codePaths": ["src/**"],
   "unitTestPaths": ["tests/*UnitTests/**"],
   "integrationTestPaths": ["tests/*IntegrationTests/**"],
-  "testCommands": ["\\bdotnet(?:\\.exe)?\\s+test\\b", "\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b", "\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b"],
+  "testRuns": [
+    { "name": "dotnet test", "paths": ["src/**", "tests/**", "db/**", "*.sln", "*.slnx", "Directory.Packages.props", "global.json"], "commands": ["\\bdotnet(?:\\.exe)?\\s+test\\b"] },
+    { "name": "the web tests (npm test in web/)", "paths": ["web/**"], "commands": ["\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b", "\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b"] }
+  ],
   "protectedPaths": ["knowledge/**", ".github/**", "harness/**", "eval/**", ".vscode/**", ".azuredevops/**", "azure-pipelines.yml", ".gitattributes", ".gitignore", "**/AGENTS.md", "README.md", "docs/*.md", "memory/README.md", "THIRD-PARTY-NOTICES.md", "NuGet.config", "Directory.Build.props"],
   "maintenanceBranchPrefixes": ["harness/", "stories/"],
   "allowedPackages": {

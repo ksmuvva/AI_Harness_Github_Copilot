@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   branchKind, bullets, changedFiles, dataModelEntities, git, globToRegExp, lintStory, loadConfig,
-  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, withDefaults,
+  backlogReport, blockers, acToken, dependencyChain, githubRepo, loadStories, missingRequiredChecks, secretFindings, missingDotnetRuntime, planInfo, relatedStories, testRunState, toolKind, usageSummary, withDefaults,
   matchesAny, newPackages, openQuestions, parseFrontmatter, sections, storyContext, storyHash, storyIdFromBranch,
 } from '../lib.mjs';
 
@@ -86,7 +86,7 @@ test('loadConfig reads harness/config.json and fills in defaults for keys an old
   write(root, 'harness/config.json', '{ "storyIdPattern": "^X-[0-9]+$", "traceDir": "memory/plans" }');
   assert.deepEqual(loadConfig(root), {
     knowledgeDir: 'knowledge', notesDir: 'memory/notes', codePaths: ['src/**'], unitTestPaths: ['tests/*UnitTests/**'], integrationTestPaths: ['tests/*IntegrationTests/**'],
-    testCommands: ['\\bdotnet(?:\\.exe)?\\s+test\\b', '\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'],
+    testRuns: withDefaults({}).testRuns,
     storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans',
   });
 });
@@ -606,8 +606,14 @@ test('storyContext cuts at the limit and says so, and returns null for a story t
 const ev = (type, ts, data) => JSON.stringify({ type, timestamp: `2026-12-01T10:00:${String(ts).padStart(2, '0')}.000Z`, data });
 const start = (ts, id, toolName, args) => ev('tool.execution_start', ts, { toolCallId: id, toolName, arguments: args });
 const done = (ts, id, extra = {}) => ev('tool.execution_complete', ts, { toolCallId: id, success: true, ...extra });
-const productEdit = (tool, args) => String(args.path ?? '').startsWith('src/');
-const run = (...lines) => testRunState(lines.join('\n'), config, productEdit);
+const pathsOf = (tool, args) => [String(args.path ?? '')];
+const state = (...lines) => testRunState(lines.join('\n'), config.testRuns, pathsOf);
+// The one run a transcript needs, for the tests that are about a single kind of change.
+const run = (...lines) => {
+  const s = state(...lines);
+  const r = s.runs.find((x) => x.lastEdit) ?? { lastEdit: null, lastTest: null };
+  return { ...r, lastToolCall: s.lastToolCall };
+};
 
 test('testRunState: a passing test run after the last product edit', () => {
   const s = run(
@@ -662,12 +668,20 @@ test('testRunState: a call that never ran (denied by the user or a hook) is igno
   assert.equal(hookDenied.lastEdit, null);
 });
 
-test('testRunState: npm test and playwright count as test runs; broken lines are skipped', () => {
-  const s = run('not json', start(1, 'a', 'edit', { path: 'src/A.cs' }), '{"type":',
-    start(2, 'b', 'powershell', { command: 'npx playwright test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }));
-  assert.equal(s.lastTest.command, 'npx playwright test');
-  assert.equal(run(start(1, 'b', 'bash', { command: 'npm --prefix web test' })).lastTest, null, 'only "npm test" and "npm run test"');
-  assert.equal(run(start(1, 'b', 'bash', { command: 'npm run test' })).lastTest.command, 'npm run test');
+test('testRunState: each kind of change needs its own test run; broken lines are skipped', () => {
+  // A web change is proven by the web tests, never by dotnet test, and the other way round.
+  const web = state('not json', start(1, 'a', 'edit', { path: 'web/src/BookForm.tsx' }), '{"type":',
+    start(2, 'b', 'powershell', { command: 'dotnet test' }), done(3, 'b', { shellExecution: { exitCode: 0 } }));
+  const need = web.runs.filter((r) => r.lastEdit);
+  assert.deepEqual(need.map((r) => [r.name, r.lastTest]), [['the web tests (npm test in web/)', null]]);
+
+  const both = state(start(1, 'a', 'edit', { path: 'src/Api/Books.cs' }), start(2, 'b', 'edit', { path: 'WEB/src/BookForm.tsx' }),
+    start(3, 'c', 'powershell', { command: 'dotnet test' }), done(4, 'c', { shellExecution: { exitCode: 0 } }),
+    start(5, 'd', 'powershell', { command: 'cd web; npx playwright test' }), done(6, 'd', { shellExecution: { exitCode: 0 } }));
+  assert.deepEqual(both.runs.map((r) => [r.name, r.lastTest?.passed]), [['dotnet test', true], ['the web tests (npm test in web/)', true]]);
+
+  assert.equal(state(start(1, 'a', 'edit', { path: 'web/a.tsx' }), start(2, 'b', 'bash', { command: 'npm --prefix web test' })).runs[1].lastTest, null, 'only "npm test" and "npm run test"');
+  assert.equal(state(start(1, 'a', 'edit', { path: 'web/a.tsx' }), start(2, 'b', 'bash', { command: 'npm run test' })).runs[1].lastTest.command, 'npm run test');
 });
 
 // --- what a story sees of other stories: the whole dependency chain, and stories on the same tables ---
@@ -765,4 +779,39 @@ test('secretFindings skips build output, deleted files and clean files, and the 
   assert.deepEqual(secretFindings(root, ['src/Api/bin/Debug/x.txt', 'src/Api/Gone.cs', 'src/Api/Clean.cs']), []);
   const here = fileURLToPath(new URL('..', import.meta.url));
   assert.deepEqual(secretFindings(here, ['lib.mjs', 'hook.mjs', 'check.mjs', 'tests/lib.test.mjs']), [], 'the patterns do not match their own source');
+});
+
+// --- context: what already exists, so a story does not rebuild or re-read it ---
+
+test('storyContext says which ACs already have a test and lists the endpoints in the code', () => {
+  const root = tempDir();
+  git(root, 'init', '-q');
+  write(root, 'knowledge/user-stories/CSX-1.md', ctxStory('CSX-1', { acs: '- **AC1** Given a book, when it is posted, then it is stored.\n- **AC2** Given no title, then 400.\n' }));
+  write(root, 'tests/Api.IntegrationTests/BookTests.cs', '[Trait("AC", "CSX-1/AC1")]\npublic void Posts() {}\n');
+  write(root, 'src/Api/Books/BookEndpoints.cs', 'var g = app.MapGroup("/books");\ng.MapPost("/", Register);\napp.MapGet( "/health", () => "ok");\n');
+  write(root, 'src/Api/bin/Debug/Old.cs', 'app.MapDelete("/old", x);\n');
+  const text = storyContext(root, config, 'CSX-1');
+  assert.match(text, /^Tests so far: AC1 has a test, AC2 none yet$/m);
+  assert.match(text, /^Endpoints already in the code \(route as written in the file; a group prefix is not joined\)\n- POST \/ \(src\/Api\/Books\/BookEndpoints\.cs\)\n- GET \/health \(src\/Api\/Books\/BookEndpoints\.cs\)$/m);
+  assert.doesNotMatch(text, /\/old/, 'build output is not code');
+  const brief = storyContext(root, config, 'CSX-1', { brief: true });
+  assert.match(brief, /^Tests so far: AC1 has a test, AC2 none yet$/m, 'a new chat on a half-built story knows where it stands');
+  assert.doesNotMatch(brief, /Endpoints already/);
+});
+
+// --- usage: what a chat cost, read from Copilot's own log ---
+
+test('usageSummary adds up the model calls of one chat, and returns null for a log with none', () => {
+  const line = (type, data, timestamp = '2026-12-01T13:02:00.000Z') => JSON.stringify({ type, timestamp, data });
+  const call = (inputTokens, cacheReadTokens, outputTokens) => line('session.usage_record', { usage: { inputTokens, cacheReadTokens, outputTokens, model: 'claude-haiku-4.5' } });
+  const text = [
+    line('session.start', { context: { cwd: 'C:/repo' } }), 'not json',
+    line('user.message', { content: 'Plan story T-1\nplease' }),
+    call(48000, 0, 200), line('tool.execution_start', { toolCallId: 'a', toolName: 'view' }), call(52000, 48000, 300),
+  ].join('\n');
+  assert.deepEqual(usageSummary(text), {
+    started: '2026-12-01T13:02:00.000Z', cwd: 'C:/repo', first: 'Plan story T-1 please', model: 'claude-haiku-4.5',
+    calls: 2, toolCalls: 1, firstInput: 48000, largestInput: 52000, totalInput: 100000, cached: 48000, output: 500,
+  });
+  assert.equal(usageSummary(line('user.message', { content: 'hi' })), null);
 });

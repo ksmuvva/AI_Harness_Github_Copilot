@@ -126,7 +126,7 @@ function work(files = {}, baseFiles = {}) {
     commit(dir, 'maintenance');
   }
   const all = {
-    'memory/notes/CSX-1.md': '## Built\nThe add-book endpoint.\n',
+    'memory/notes/CSX-1.md': '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n',
     'src/Api/Books/BookEndpoints.cs': '// endpoints\n',
     'tests/Api.IntegrationTests/BookTests.cs': TESTS,
     'tests/Api.UnitTests/IsbnTests.cs': UNIT,
@@ -229,7 +229,7 @@ test('pr: a maintenance branch also lints the stories', () => {
 });
 
 test('pr: STORY_MISSING', () => {
-  const dir = work({ 'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null, 'memory/plans/CSX-2.md': trace({ id: 'CSX-2' }), 'memory/notes/CSX-2.md': '## Built\nx\n' });
+  const dir = work({ 'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null, 'memory/plans/CSX-2.md': trace({ id: 'CSX-2' }), 'memory/notes/CSX-2.md': '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n' });
   const r = pr(dir, 'story/CSX-2');
   assert.equal(r.code, 1);
   assert.deepEqual(r.codes, ['STORY_MISSING']);
@@ -241,7 +241,7 @@ test('pr: STORY_NOT_READY', () => {
     'memory/plans/CSX-1.md': null,
     'memory/notes/CSX-1.md': null,
     'memory/plans/CSX-3.md': trace({ id: 'CSX-3', hash: storyHash(story('CSX-3', 'draft')) }),
-    'memory/notes/CSX-3.md': '## Built\nx\n',
+    'memory/notes/CSX-3.md': '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n',
   });
   assert.deepEqual(pr(dir, 'story/CSX-3-register').codes, ['STORY_NOT_READY']);
 });
@@ -255,7 +255,7 @@ test('pr: STORY_NOT_READY for a story already marked done', () => {
   write(dir, 'tests/Api.IntegrationTests/BookTests.cs', TESTS.replaceAll('CSX-1', 'CSX-5'));
   write(dir, 'tests/Api.UnitTests/IsbnTests.cs', UNIT);
   write(dir, 'memory/plans/CSX-5.md', trace({ id: 'CSX-5', hash: storyHash(story('CSX-5', 'done')) }));
-  write(dir, 'memory/notes/CSX-5.md', '## Built\nx\n');
+  write(dir, 'memory/notes/CSX-5.md', '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n');
   const r = pr(dir, 'story/CSX-5-again');
   assert.deepEqual(r.codes, ['STORY_NOT_READY']);
   assert.match(r.out, /is done; only a ready story is built/);
@@ -600,7 +600,7 @@ test('pr: with numeric story IDs, 1234/AC1 is not satisfied by 11234/AC1', () =>
   const dir = work({
     'memory/plans/CSX-1.md': null, 'memory/notes/CSX-1.md': null,
     'memory/plans/1234.md': trace({ id: '1234', hash: storyHash(s) }),
-    'memory/notes/1234.md': '## Built\nx\n',
+    'memory/notes/1234.md': '## Built\n- POST /books: src/Api/Books/BookEndpoints.cs\n\n## Decisions\n- (none)\n\n## For later stories\n- (none)\n',
     'tests/Api.IntegrationTests/BookTests.cs': '[Trait("AC", "11234/AC1")]\n[Trait("AC", "1234/AC2")]\n',
   }, { 'harness/config.json': numeric, 'knowledge/user-stories/1234.md': s, 'knowledge/user-stories/CSX-1.md': story('CSX-1', 'ready').replace('id: CSX-1', 'id: 77') });
   const r = pr(dir, 'story/1234-add-book');
@@ -874,4 +874,30 @@ test('pr: SECRET on a story branch and on a maintenance branch', () => {
   const maint = pr(work({ ...NO_CODE, 'docs/setup.md': `Use ${key} to sign in.\n` }), 'harness/tidy');
   assert.deepEqual(maint.codes, ['SECRET'], maint.out);
   assert.ok(!maint.out.includes(key), 'the value is never printed');
+});
+
+test('pr: NOTE_FORMAT when the note lacks a section or leaves one empty', () => {
+  const partial = pr(work({ 'memory/notes/CSX-1.md': '## Built\nThe add-book endpoint.\n\n## Decisions\n\n' }));
+  assert.deepEqual(partial.codes, ['NOTE_FORMAT'], partial.out);
+  assert.match(partial.out, /memory\/notes\/CSX-1\.md needs "## Built", "## Decisions" and "## For later stories".*missing or empty: Decisions, For later stories/);
+  assert.deepEqual(pr(work()).codes, [], 'the full note passes');
+});
+
+test('usage: lists the Copilot chats opened in this folder with their tokens, and no others', () => {
+  const dir = work();
+  const state = tempDir();
+  const log = (cwd, first, calls) => [
+    JSON.stringify({ type: 'session.start', timestamp: '2026-12-01T13:02:00.000Z', data: { context: { cwd } } }),
+    JSON.stringify({ type: 'user.message', timestamp: '2026-12-01T13:02:01.000Z', data: { content: first } }),
+    ...calls.map(([inputTokens, cacheReadTokens, outputTokens]) => JSON.stringify({ type: 'session.usage_record', timestamp: '2026-12-01T13:02:02.000Z', data: { usage: { inputTokens, cacheReadTokens, outputTokens } } })),
+  ].join('\n');
+  write(state, 'aaa/events.jsonl', log(dir, 'Plan story CSX-1', [[48000, 0, 200], [52000, 48000, 300]]));
+  write(state, 'bbb/events.jsonl', log(tempDir(), 'Another project', [[40000, 0, 100]]));
+  write(state, 'ccc/readme.txt', 'no log here');
+  const r = check(dir, ['usage'], { HARNESS_COPILOT_STATE: state });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^2026-12-01 13:02 {2}calls {3}2 {2}first call {2}48,000 {2}largest {2}52,000 {2}input {4}100,000 \(48% cached\) {2}output {5}500 {2}Plan story CSX-1$/m);
+  assert.doesNotMatch(r.out, /Another project/);
+  assert.match(r.out, /^total: 1 chats, 2 model calls, 100,000 input tokens, 500 output tokens$/m);
+  assert.match(check(dir, ['usage'], { HARNESS_COPILOT_STATE: join(state, 'missing') }).out, /^total: 0 chats/m);
 });
