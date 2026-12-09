@@ -658,6 +658,24 @@ test('agentStop: a web change needs the web tests, and dotnet test does not stan
   assert.match(logOf(dir).reason, /^dotnet test and cd web; npm test passed after the last change$/);
 });
 
+test('agentStop: web tests that cannot start because the browsers are missing send Copilot to the user, not back to the code', () => {
+  // Seen live: three blocks saying "fix the code" for a laptop that had no Playwright browsers.
+  const { dir, put } = builtStory();
+  put('web/src/BookForm.tsx', '// form\n');
+  const file = join(dir, '.harness', 'events.jsonl');
+  mkdirSync(dirname(file), { recursive: true });
+  const event = (type, s, data) => JSON.stringify({ type, timestamp: `2026-12-09T15:00:0${s}.000Z`, data });
+  writeFileSync(file, [
+    event('tool.execution_start', 1, { toolCallId: 'e', toolName: 'edit', arguments: { path: 'web/src/BookForm.tsx' } }),
+    event('tool.execution_start', 2, { toolCallId: 't', toolName: 'powershell', arguments: { command: 'cd web; npm test' } }),
+    event('tool.execution_complete', 3, { toolCallId: 't', success: true, shellExecution: { exitCode: 1 }, result: { content: 'Please run the following command to download new browsers:\n    npx playwright install' } }),
+  ].join('\n'));
+  const out = stopAt(dir, file);
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /could not start: Playwright's browsers are not installed\. Stop and tell the user to run node harness\/setup\.mjs/);
+  assert.doesNotMatch(out.reason, /Fix the code/);
+});
+
 test('agentStop sees an edit made with apply_patch whose arguments are the patch text', () => {
   const { dir } = builtStory();
   const patch = '*** Begin Patch\n*** Update File: src/Api/Books.cs\n@@\n+// x\n*** End Patch';

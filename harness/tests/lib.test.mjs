@@ -792,7 +792,10 @@ test('storyContext says which ACs already have a test and lists the endpoints in
   write(root, 'src/Api/bin/Debug/Old.cs', 'app.MapDelete("/old", x);\n');
   const text = storyContext(root, config, 'CSX-1');
   assert.match(text, /^Tests so far: AC1 has a test, AC2 none yet$/m);
-  assert.match(text, /^Endpoints already in the code \(route as written in the file; a group prefix is not joined\)\n- POST \/ \(src\/Api\/Books\/BookEndpoints\.cs\)\n- GET \/health \(src\/Api\/Books\/BookEndpoints\.cs\)$/m);
+  // Seen live: a route on a group (`MapGroup("/assets")` then `MapPost("")`) was listed as "POST" with no route.
+  assert.match(text, /^Endpoints already in the code\n- POST \/books \(src\/Api\/Books\/BookEndpoints\.cs\)\n- GET \/health \(src\/Api\/Books\/BookEndpoints\.cs\)$/m);
+  write(root, 'src/Api/Assets/AssetEndpoints.cs', 'var group = app.MapGroup("/assets");\ngroup.MapPost("", Register);\ngroup.MapGet("/{tag}", Find);\n');
+  assert.match(storyContext(root, config, 'CSX-1'), /^- POST \/assets \(src\/Api\/Assets\/AssetEndpoints\.cs\)\n- GET \/assets\/\{tag\} \(src\/Api\/Assets\/AssetEndpoints\.cs\)$/m);
   assert.doesNotMatch(text, /\/old/, 'build output is not code');
   const brief = storyContext(root, config, 'CSX-1', { brief: true });
   assert.match(brief, /^Tests so far: AC1 has a test, AC2 none yet$/m, 'a new chat on a half-built story knows where it stands');
