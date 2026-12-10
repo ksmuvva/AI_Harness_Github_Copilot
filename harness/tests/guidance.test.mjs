@@ -87,7 +87,7 @@ test('nothing Copilot loads names the old folders or the removed agents', () => 
 
 test('the workflow skills name the new plan sections, the note and the new check codes', () => {
   const plan = read('.github/skills/plan-story/SKILL.md');
-  for (const needed of ['## Sources', 'knowledge/design/', 'knowledge/ui-ux/', 'node harness/check.mjs backlog', 'memory/plans/<ID>.md']) assert.ok(plan.includes(needed), `plan-story: ${needed}`);
+  for (const needed of ['## Sources', 'knowledge/design/', 'knowledge/ui-ux/', '`Blocked by:`', 'memory/plans/<ID>.md']) assert.ok(plan.includes(needed), `plan-story: ${needed}`);
   const implement = read('.github/skills/implement-story/SKILL.md');
   for (const needed of ['memory/notes/<ID>.md', '## Built', '## Decisions', '## For later stories', 'STORY_BLOCKED', 'PLAN_SOURCES', 'NOTE_MISSING']) assert.ok(implement.includes(needed), `implement-story: ${needed}`);
   assert.ok(read('.github/skills/import-stories/SKILL.md').includes('status: draft') || read('.github/skills/import-stories/SKILL.md').includes('`draft`'));
@@ -327,4 +327,29 @@ test('what every model call carries stays inside its token budget', () => {
   const hook = read('harness/hook.mjs');
   assert.match(hook, /^const NOTES_LIMIT = 8000;/m);
   assert.match(hook, /^const PROMPT_LIMIT = 3600;/m);
+});
+
+// Copilot charges per model call, so every command a skill asks for and every test run costs the developer credits.
+test('the story skills start with one command and the build skill runs the tests twice, not twice per AC', () => {
+  for (const skill of ['plan-story', 'implement-story', 'story-change-impact']) {
+    const text = read(`.github/skills/${skill}/SKILL.md`);
+    for (const command of ['hash <ID>', 'backlog', 'lint-stories'])
+      assert.ok(!text.includes(`node harness/check.mjs ${command}`), `${skill}: context already reports what ${command} does`);
+    assert.ok(text.includes('`Story hash:`'), `${skill}: reads the hash from context`);
+  }
+  for (const skill of ['plan-story', 'story-change-impact']) assert.ok(read(`.github/skills/${skill}/SKILL.md`).includes('`Story file:`'), `${skill}: reads the story check from context`);
+  const build = read('.github/skills/implement-story/SKILL.md');
+  assert.ok(build.includes('`Blocked by:`'), 'implement-story: reads the blockers from context');
+  assert.match(build, /## Write every test first/);
+  assert.match(build, /Run the tests once and see every new test fail/);
+  assert.match(build, /Do not run the tests after each AC/);
+  assert.doesNotMatch(build, /## For each AC/);
+});
+
+test('the README says what credits are charged for and how to spend fewer', () => {
+  const readme = read('README.md');
+  assert.match(readme, /per model call/);
+  assert.match(readme, /not by the size of the prompt/);
+  assert.match(readme, /instead of Auto/);
+  assert.doesNotMatch(readme, /each step costs? less/);
 });

@@ -13,11 +13,11 @@ You never edit the story file. It changes on a maintenance branch and reaches th
 
 ## 1. Confirm there is a change
 
-Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code and the state of its plan, in one go. Do not open a file to learn what this already told you. When you must read several files (instruction files, sources), read them together in one step: every step resends the whole chat.
+Run `node harness/check.mjs context <ID>` once; it is the only harness command you need here, and every step you take is charged to the developer. It prints the story in full, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code, the state of its plan, the story hash and the result of the story check. Do not open a file to learn what this already told you. When you must read several files (instruction files, sources), read them together in one step.
 
-Run `node harness/check.mjs hash <ID>` and compare it with `story-hash` in `memory/plans/<ID>.md`. If they match, the story did not change; say so and stop. A question answered by a data-model, context or allow-list change is handled in `plan-story`, "When a question is answered".
+If the `Plan:` line says `current`, the story did not change; say so and stop. (The `Story hash:` line then equals `story-hash` in `memory/plans/<ID>.md`.) A question answered by a data-model, context or allow-list change is handled in `plan-story`, "When a question is answered".
 
-Then run the gate from `plan-story`: the story must still be `ready` and pass `node harness/check.mjs lint-stories`. If it is now `draft`, stop and tell the user; change nothing.
+Then apply the gate from `plan-story` to the same output: the first line must still say `(status: ready)` and the `Story file:` line must say it passes the story check. If the story is now `draft`, stop and tell the user; change nothing. When you update the plan, its new `story-hash` is the value on the `Story hash:` line.
 
 ## 2. Find what changed
 

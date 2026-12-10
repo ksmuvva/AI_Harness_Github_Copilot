@@ -18,18 +18,21 @@ Run `git branch --show-current`. The branch must be `story/<ID>` or `story/<ID>-
 
 ## 2. Gate on status and lint
 
-Read `knowledge/user-stories/<ID>.md` in full.
+Run `node harness/check.mjs context <ID>` once. It is the only harness command you run before the plan is written: Copilot charges the developer for every step you take, so one command that answers everything is cheaper than four that answer one thing each. It prints the story in full, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code, the state of its plan, the story hash and the result of the story check. Do not run another harness command to confirm a line it printed, and do not open a file to learn what it already told you.
 
-- File missing: stop and tell the user.
-- `status: draft`: stop. Write no plan. A draft is still being written, so planning against it wastes effort. Tell the user a code owner sets `ready` on a maintenance branch.
-- `status: done`: stop and ask what is wanted; the story is recorded as delivered.
-- `memory/plans/<ID>.md` already exists: run `node harness/check.mjs hash <ID>`. Same hash as the plan: do not rewrite it; show it, keep its planned changes and questions (unless a question has since been answered; see the last section), and move to `implement-story` once the user approves. Different hash: use `story-change-impact`.
-- Blocked: run `node harness/check.mjs backlog`. If this story is listed under "Blocked", stop and write no plan. Tell the user which stories it waits for; they must be `done` first.
-- `status: ready`: run `node harness/check.mjs lint-stories`. If it reports a finding for this story, stop and pass the finding on; repairing a story is a maintenance-branch task. Findings for other stories do not block you; mention them.
+Read its first lines and stop at the first that applies:
+
+- `FAIL STORY_MISSING`: stop and tell the user.
+- `(status: draft)`: stop. Write no plan. A draft is still being written, so planning against it wastes effort. Tell the user a code owner sets `ready` on a maintenance branch.
+- `(status: done)`: stop and ask what is wanted; the story is recorded as delivered.
+- `Blocked by:` names a story: stop and write no plan. Tell the user which stories it waits for; they must be `done` first.
+- `Story file:` starts with `FAIL`: stop and pass the finding on; repairing a story is a maintenance-branch task.
+- `Plan:` says `current`: the plan exists and the story has not changed since. Do not rewrite it; show it, keep its planned changes and questions (unless a question has since been answered; see the last section), and move to `implement-story` once the user approves.
+- `Plan:` says `out of date`: use `story-change-impact`.
 
 ## 3. Read what the story depends on
 
-Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code and the state of its plan, in one go. Do not open a file to learn what this already told you. When you must read several files (instruction files, sources), read them together in one step: every step resends the whole chat.
+When you must read several files (instruction files, sources), read them together in one step.
 
 Read only what the ACs need, but read it properly.
 
@@ -80,7 +83,7 @@ If you cannot name the integration test for an AC, the AC is not yet testable; g
 
 ## 6. Write the plan
 
-Run `node harness/check.mjs hash <ID>` and copy the 64-character value. Write `memory/plans/<ID>.md` in exactly this shape:
+Copy the 64-character value from the `Story hash:` line that `context` printed in step 2; do not run a command for it. Write `memory/plans/<ID>.md` in exactly this shape:
 
 ```markdown
 ---

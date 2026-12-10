@@ -889,16 +889,17 @@ test('usage: lists the Copilot chats opened in this folder with their tokens, an
   const log = (cwd, first, calls) => [
     JSON.stringify({ type: 'session.start', timestamp: '2026-12-01T13:02:00.000Z', data: { context: { cwd } } }),
     JSON.stringify({ type: 'user.message', timestamp: '2026-12-01T13:02:01.000Z', data: { content: first } }),
-    ...calls.map(([inputTokens, cacheReadTokens, outputTokens]) => JSON.stringify({ type: 'session.usage_record', timestamp: '2026-12-01T13:02:02.000Z', data: { usage: { inputTokens, cacheReadTokens, outputTokens } } })),
+    ...calls.map(([inputTokens, cacheReadTokens, outputTokens]) => JSON.stringify({ type: 'session.usage_record', timestamp: '2026-12-01T13:02:02.000Z', data: { usage: { inputTokens, cacheReadTokens, outputTokens, cost: 1 } } })),
   ].join('\n');
   write(state, 'aaa/events.jsonl', log(dir, 'Plan story CSX-1', [[48000, 0, 200], [52000, 48000, 300]]));
   write(state, 'bbb/events.jsonl', log(tempDir(), 'Another project', [[40000, 0, 100]]));
   write(state, 'ccc/readme.txt', 'no log here');
   const r = check(dir, ['usage'], { HARNESS_COPILOT_STATE: state });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /^2026-12-01 13:02 {2}calls {3}2 {2}first call {2}48,000 {2}largest {2}52,000 {2}input {4}100,000 \(48% cached\) {2}output {5}500 {2}Plan story CSX-1$/m);
+  // Credits come first: Copilot charges per model call at the model's rate, not per token.
+  assert.match(r.out, /^2026-12-01 13:02 {2}credits {3}2\.00 {2}calls {3}2 {2}largest prompt {2}52,000 {2}input {4}100,000 {2}Plan story CSX-1$/m);
   assert.doesNotMatch(r.out, /Another project/);
-  assert.match(r.out, /^total: 1 chats, 2 model calls, 100,000 input tokens, 500 output tokens$/m);
+  assert.match(r.out, /^total: 1 chats, 2\.00 credits, 2 model calls, 100,000 input tokens$/m);
   assert.match(check(dir, ['usage'], { HARNESS_COPILOT_STATE: join(state, 'missing') }).out, /^total: 0 chats/m);
 });
 

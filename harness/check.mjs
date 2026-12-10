@@ -266,12 +266,12 @@ function usage(root) {
     return summary && norm(summary.cwd) === here ? [summary] : [];
   }).sort((a, b) => (a.started < b.started ? -1 : 1));
   const n = (v) => v.toLocaleString('en-GB');
-  console.log('Copilot chats in this folder, oldest first. Every model call resends the whole context, so input tokens are');
-  console.log('roughly context size times calls: fewer calls and shorter chats save more than shorter rules.');
+  console.log('Copilot chats in this folder, oldest first. Copilot charges credits per model call, at a rate set by the model and not');
+  console.log('by the size of the prompt: fewer calls and a lower-rate model save credits; shorter rules do not.');
   for (const c of chats)
-    console.log(`${c.started.slice(0, 16).replace('T', ' ')}  calls ${String(c.calls).padStart(3)}  first call ${n(c.firstInput).padStart(7)}  largest ${n(c.largestInput).padStart(7)}  input ${n(c.totalInput).padStart(10)} (${Math.round((100 * c.cached) / (c.totalInput || 1))}% cached)  output ${n(c.output).padStart(7)}  ${c.first}`);
+    console.log(`${c.started.slice(0, 16).replace('T', ' ')}  credits ${c.credits.toFixed(2).padStart(6)}  calls ${String(c.calls).padStart(3)}  largest prompt ${n(c.largestInput).padStart(7)}  input ${n(c.totalInput).padStart(10)}  ${c.first}`);
   const total = (key) => chats.reduce((sum, c) => sum + c[key], 0);
-  console.log(`total: ${chats.length} chats, ${n(total('calls'))} model calls, ${n(total('totalInput'))} input tokens, ${n(total('output'))} output tokens`);
+  console.log(`total: ${chats.length} chats, ${total('credits').toFixed(2)} credits, ${n(total('calls'))} model calls, ${n(total('totalInput'))} input tokens`);
   return 0;
 }
 
