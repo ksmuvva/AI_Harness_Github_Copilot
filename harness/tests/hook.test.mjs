@@ -654,6 +654,12 @@ test('agentStop: a web change needs the web tests, and dotnet test does not stan
   assert.match(onlyDotnet.reason, /No test ran after your last change to web\/src\/BookForm\.tsx\. Run the web tests \(npm test in web\/\) in sync mode/);
   assert.doesNotMatch(onlyDotnet.reason, /Books\.cs/, 'the .NET side is proven');
   const both = transcript(dir, [[0, 'edit', 'src/Api/Books.cs'], web, [3, 'shell', 'dotnet test', 0], [5, 'shell', 'cd web; npm test', 0]]);
+  // Both runs passed, but no web test of the story scans the screen for WCAG 2.2 AA.
+  const noScan = stopAt(dir, both);
+  assert.equal(noScan.decision, 'block');
+  assert.match(noScan.reason, /FAIL A11Y_UNTESTED code under web\/src\/\*\* changed but no web test of CSX-1 runs an axe scan/);
+  put('web/tests/book-form.spec.ts', "import AxeBuilder from '@axe-core/playwright';\ntest('CSX-1/AC1 adds a book', async ({ page }) => {\n"
+    + "  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();\n  expect(results.violations).toEqual([]);\n});\n");
   assert.deepEqual(stopAt(dir, both), {});
   assert.match(logOf(dir).reason, /^dotnet test and cd web; npm test passed after the last change$/);
 });

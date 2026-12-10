@@ -39,6 +39,7 @@ test('CSX-123/AC2 shows an error when the title is missing', async ({ page }) =>
 - `page.goto('/books/new')` needs `web/playwright.config.ts` with a `baseURL` and a `webServer` entry that starts the Vite dev server. If the project has none, the first UI story's plan includes that file; keep it to those two settings and `testDir`.
 - If the browsers are not installed (Playwright says "Executable doesn't exist"), stop and tell the user to run `node harness/setup.mjs`. Do not download them yourself.
 - Run the axe check in the state the AC describes (here, with the error showing), not only on first load.
+- The five tags together are WCAG 2.2 level AA; `wcag22aa` alone holds only the rules new in 2.2. `node harness/check.mjs pr` fails with `A11Y_UNTESTED` without a scan that has all five and asserts on `violations`, and with `A11Y_WEAKENED` for `disableRules` or `exclude`.
 - Never disable an axe rule or exclude a region to get a pass. Fix the markup, or record a question if the violation comes from something outside the story.
 - If a locator by role or label cannot find the element, the element is missing its accessible name. Fix the component, not the locator.
 - For data the screen needs, follow how the existing tests supply it. If there is no convention yet, stub the API call with `page.route` in the test.

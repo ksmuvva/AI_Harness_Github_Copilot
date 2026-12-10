@@ -84,6 +84,8 @@ If the check fails, fix the work, not the check:
 |------|---------|------------|
 | `SCOPE` | A changed file is outside "Planned changes" | Revert it if no AC needs it; otherwise add it to the plan and tell the user |
 | `AC_UNTESTED` | No test carries the token for an AC | Add the token to the test that proves that AC, or write the test |
+| `A11Y_UNTESTED` | The web client changed and no web test of the story runs the WCAG 2.2 AA axe scan | Add the scan to the Playwright test of each screen state; use the `web-ui-accessibility` skill |
+| `A11Y_WEAKENED` | A web test switches off an axe rule or leaves part of the page out | Remove that and fix the markup |
 | `PACKAGE` | A package outside the allow-list was added | Remove it; if an AC cannot be met without it, record a question |
 | `PROTECTED` | A protected path was edited | Revert that edit |
 | `STACK` | A project file targets a framework other than the one in `knowledge/stack.md` | Set it back. If that SDK is not installed, stop and tell the user |

@@ -901,3 +901,41 @@ test('usage: lists the Copilot chats opened in this folder with their tokens, an
   assert.match(r.out, /^total: 1 chats, 2 model calls, 100,000 input tokens, 500 output tokens$/m);
   assert.match(check(dir, ['usage'], { HARNESS_COPILOT_STATE: join(state, 'missing') }).out, /^total: 0 chats/m);
 });
+
+// --- accessibility: a change to the web client needs a WCAG 2.2 AA scan in the story's web tests ---
+
+const WCAG = "['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']";
+const webTest = (scan) => `import AxeBuilder from '@axe-core/playwright';
+test('CSX-1/AC1 adds a book', async ({ page }) => {
+  await page.goto('/books/new');
+${scan}});
+`;
+const SCAN = `  const results = await new AxeBuilder({ page }).withTags(${WCAG}).analyze();\n  expect(results.violations).toEqual([]);\n`;
+const webStory = (spec) => pr(work({
+  'web/src/BookForm.tsx': '// form\n',
+  ...(spec === null ? {} : { 'web/tests/book-form.spec.ts': spec }),
+  'memory/plans/CSX-1.md': trace({ planned: ['web/src/**', 'web/tests/**'] }),
+}));
+
+test('pr: A11Y_UNTESTED when the web client changed and no web test of the story scans for WCAG 2.2 AA', () => {
+  const none = webStory(null);
+  assert.deepEqual(none.codes, ['A11Y_UNTESTED'], none.out);
+  assert.match(none.out, /code under web\/src\/\*\* changed but no web test of CSX-1 runs an axe scan with the tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa and asserts on its violations/);
+  assert.deepEqual(webStory(webTest('')).codes, ['A11Y_UNTESTED'], 'a web test with no scan');
+  assert.deepEqual(webStory(webTest(SCAN.replace(", 'wcag22aa'", ''))).codes, ['A11Y_UNTESTED'], 'the WCAG 2.2 tag is missing');
+  assert.deepEqual(webStory(webTest(SCAN.replace('  expect(results.violations).toEqual([]);\n', ''))).codes, ['A11Y_UNTESTED'], 'the result is not asserted');
+  // A scan in a test that belongs to another story proves nothing about this one.
+  assert.deepEqual(webStory(webTest(SCAN).replace('CSX-1/AC1', 'CSX-9/AC1')).codes, ['A11Y_UNTESTED']);
+});
+
+test('pr: a web story with a WCAG 2.2 AA scan passes, and a story with no web change needs none', () => {
+  assert.deepEqual(webStory(webTest(SCAN)).codes, [], 'scan with all five tags, asserted');
+  assert.deepEqual(pr(work()).codes, [], 'no web change');
+});
+
+test('pr: A11Y_WEAKENED when a web test switches off an axe rule or leaves part of the page out', () => {
+  const off = webStory(webTest(SCAN.replace('.analyze()', ".disableRules(['color-contrast']).analyze()")));
+  assert.deepEqual(off.codes, ['A11Y_WEAKENED'], off.out);
+  assert.match(off.out, /web\/tests\/book-form\.spec\.ts switches off an axe rule or leaves part of the page out/);
+  assert.deepEqual(webStory(webTest(SCAN.replace('.analyze()', ".exclude('#legacy').analyze()"))).codes, ['A11Y_WEAKENED']);
+});

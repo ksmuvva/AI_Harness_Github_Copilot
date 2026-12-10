@@ -87,6 +87,7 @@ test('loadConfig reads harness/config.json and fills in defaults for keys an old
   assert.deepEqual(loadConfig(root), {
     knowledgeDir: 'knowledge', notesDir: 'memory/notes', codePaths: ['src/**'], unitTestPaths: ['tests/*UnitTests/**'], integrationTestPaths: ['tests/*IntegrationTests/**'],
     testRuns: withDefaults({}).testRuns,
+    accessibility: withDefaults({}).accessibility,
     storyIdPattern: '^X-[0-9]+$', traceDir: 'memory/plans',
   });
 });

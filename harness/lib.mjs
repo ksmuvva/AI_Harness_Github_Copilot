@@ -19,6 +19,9 @@ export const withDefaults = (config) => ({
     { name: 'dotnet test', paths: ['src/**', 'tests/**', 'db/**', '*.sln', '*.slnx', 'Directory.Packages.props', 'global.json'], commands: ['\\bdotnet(?:\\.exe)?\\s+test\\b'] },
     { name: 'the web tests (npm test in web/)', paths: ['web/**'], commands: ['\\bnpm(?:\\.cmd)?\\s+(?:run\\s+)?test\\b', '\\bnpx(?:\\.cmd)?\\s+playwright\\s+test\\b'] },
   ],
+  // A change under `paths` needs a web test of the story (under `testPaths`) that runs an axe scan with all of `tags`.
+  // The five tags together are WCAG 2.2 level AA: axe's wcag22aa tag alone holds only the rules new in 2.2.
+  accessibility: { paths: ['web/src/**'], testPaths: ['web/**'], tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
   ...config,
 });
 
@@ -829,6 +832,29 @@ function codeEndpoints(root, config, limit = 40) {
   return out;
 }
 
+// A11Y_UNTESTED and A11Y_WEAKENED: a change to the web client needs, in a web test that carries the story's
+// AC token, an axe scan with every WCAG tag in config.accessibility.tags whose violations are asserted.
+// shortcut: reads the test's text, not what it does at run time; the scan itself runs in `npm test` and the pipeline.
+function accessibilityFindings(root, config, id, files) {
+  const { paths, testPaths, tags } = config.accessibility;
+  if (!files.some((f) => matchesAny(f, paths) && existsSync(join(root, f)))) return [];
+  const token = new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/AC\\d+`);
+  const out = [];
+  let scanned = false;
+  for (const file of git(root, 'ls-files', '-co', '--exclude-standard', '-z').split('\0')) {
+    const full = join(root, file);
+    if (!file || BUILD_OUTPUT.test(file) || !matchesAny(file, testPaths) || !existsSync(full) || statSync(full).size > 1_000_000) continue;
+    const text = readFileSync(full, 'utf8');
+    if (!token.test(text) || !/\bAxeBuilder\b/.test(text)) continue;
+    if (/\.(?:disableRules|exclude)\s*\(/.test(text))
+      out.push({ code: 'A11Y_WEAKENED', message: `${file} switches off an axe rule or leaves part of the page out (disableRules or exclude); fix the markup, or record a question if the violation comes from outside the story` });
+    else if (tags.every((t) => new RegExp(`['"\`]${t}['"\`]`).test(text)) && /\.violations\b/.test(text)) scanned = true;
+  }
+  if (!scanned && !out.length)
+    out.push({ code: 'A11Y_UNTESTED', message: `code under ${paths.join(', ')} changed but no web test of ${id} runs an axe scan with the tags ${tags.join(', ')} and asserts on its violations; add the scan to the Playwright test of each screen state the story builds (see the web-ui-accessibility skill)` });
+  return out;
+}
+
 // TESTS_MISSING and AC_UNTESTED for a story, given the files changed on its branch.
 // Shared by `check.mjs pr` and the agentStop hook.
 export function testFindings(root, config, id, files) {
@@ -851,5 +877,6 @@ export function testFindings(root, config, id, files) {
   }
   for (const ac of untestedAcs(root, config, id, acIds))
     add('AC_UNTESTED', `no test under ${config.testPaths.join(', ')} carries the token ${id}/${ac}`);
+  out.push(...accessibilityFindings(root, config, id, files));
   return out;
 }
