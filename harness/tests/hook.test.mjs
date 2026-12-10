@@ -264,6 +264,54 @@ test('shell: installs, downloads, force pushes and --no-verify are denied', () =
   for (const key of ['command', 'cmd', 'script', 'input']) assert.ok(denied(pre('powershell', { [key]: 'iwr https://example.invalid' })), key);
 });
 
+test('shell: padding, a wrapper or a path in front, git commit -n and a changed hooks path do not get past the deny-list', () => {
+  const commands = [
+    `dotnet add${' '.repeat(400)}package Polly`,
+    `dotnet add ${'a/'.repeat(175)}x.csproj package Polly`,
+    `git -C ${'a/'.repeat(150)} push --force`,
+    `git ${'-c x.y=z '.repeat(40)}push origin main -f`,
+    'env curl https://example.invalid',
+    'FOO=1 curl https://example.invalid',
+    '/usr/bin/curl https://example.invalid',
+    'sudo wget https://example.invalid',
+    'command curl https://example.invalid',
+    'cd web && /usr/bin/env curl https://example.invalid',
+    'xargs -n1 wget < urls.txt',
+    'C:\\Windows\\System32\\curl.exe https://example.invalid',
+    'git commit -n -m "x"',
+    'git commit -anm "x"',
+    'git commit -m "x" -n',
+    'git -c core.hooksPath=/dev/null commit -m "x"',
+    'git config core.hooksPath /tmp/none',
+  ];
+  for (const command of commands) assert.ok(denied(pre('bash', { command })), command);
+  assertDenied(pre('bash', { command: 'git commit -n -m "x"' }), /--no-verify is not allowed/);
+  assertDenied(pre('bash', { command: 'git config core.hooksPath /tmp/none' }), /hooks path/);
+  assertDenied(pre('bash', { command: 'sudo wget https://example.invalid' }), /network downloads/);
+  // Every rule stays linear: a hostile 200 KB command must not run past the hook timeout, which fails open.
+  for (const unit of ['sudo ', 'env ', 'git commit ', 'git -c a=b ', 'dotnet add ', 'git push ', '/x/']) {
+    const started = Date.now();
+    pre('bash', { command: unit.repeat(40000) });
+    assert.ok(Date.now() - started < 5000, `${JSON.stringify(unit)} x 40000 took ${Date.now() - started} ms`);
+  }
+});
+
+test('shell: -n and curl as a word are allowed where they mean something else', () => {
+  const commands = [
+    'git push -n origin story/CSX-1',
+    'git log -n 5',
+    'git log --oneline -n 3',
+    'git commit -am "x"',
+    'git commit -m "use -n carefully"',
+    'git commit -m "x" --amend',
+    'echo curlew',
+    'echo sudo is not curl',
+    'dotnet add tests/T reference src/Api',
+    'git config user.name "A B"',
+  ];
+  for (const command of commands) assert.deepEqual(pre('bash', { command }), {}, command);
+});
+
 test('shell: restores, builds, tests and ordinary git are allowed', () => {
   const commands = [
     'npm install',

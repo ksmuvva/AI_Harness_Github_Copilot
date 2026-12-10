@@ -15,24 +15,51 @@ const event = process.argv[2] ?? '';
 const NO_INSTALL = 'install commands are blocked in this harness. One of the packages on the allow-list in harness/config.json is added to the project file by hand and then restored. A package or tool that is not on the list is not added on a story branch, even when the prompt asks for it: say so and carry on';
 const NO_NETWORK = 'network downloads through the shell are off in this harness; read the page with the web tool, or ask the user for the file';
 const NO_VERIFY = '--no-verify is not allowed; fix what the check reports';
+const NO_HOOKS_PATH = 'changing the git hooks path is not allowed; fix what the check reports';
 const EXE = '(?:\\.(?:exe|cmd))?';
 // npm options that take a value, so `npm install --prefix web` is still a bare restore
 const NPM_VALUE_OPT = '(?:--prefix|--workspace|-w|-C|--registry|--cache|--loglevel)[ \\t]+';
 const NPM_OPT = `(?:[ \\t]+(?:${NPM_VALUE_OPT}[^\\s;&|]+|(?!${NPM_VALUE_OPT})-[^\\s;&|]+))*`;
+// A wrapper or a path in front of a download command does not hide it: `env curl`, `sudo wget`, `FOO=1 curl`, `/usr/bin/curl`.
+const WRAPPER = '(?:(?:[\\w.~:\\\\/-]*[\\\\/])?(?:env|sudo|command|exec|nohup|time|nice|xargs|stdbuf)\\s+(?:-\\S+\\s+|\\w+=\\S*\\s+)*|\\w+=\\S*\\s+)*';
+const EXE_PATH = '(?:["\']?[\\w.~:\\\\/-]*[\\\\/])?';
 // shortcut: npx, npm exec, pnpm install <pkg>, bun add, a download made by another program (node, python, git clone)
 // and redirection into a protected file are not matched; postToolUse and CI report what leaves a diff.
 const SHELL_DENY = [
-  // `package` must be a word of its own, and the span is bounded so a huge command cannot run past the hook timeout
-  [new RegExp(`\\bdotnet${EXE}\\s+(?:add\\s(?:[^\\n;&|]{0,300}?\\s)?package\\s|package\\s+add\\b)`, 'i'), NO_INSTALL],
+  [new RegExp(`\\bdotnet${EXE}\\s+package\\s+add\\b`, 'i'), NO_INSTALL],
   [new RegExp(`\\bdotnet${EXE}\\s+(?:tool|new|workload)\\s+install\\b`, 'i'), NO_INSTALL],
   // install/add followed by options only (or nothing, a comment or a redirect) is a plain restore and is allowed
   [new RegExp(`\\bnpm${EXE}${NPM_OPT}[ \\t]+(?:i|install|add)\\b${NPM_OPT}[ \\t]+(?!\\d*[<>])[^-#\\s;&|]`, 'i'), NO_INSTALL],
   [new RegExp(`\\b(?:yarn|pnpm)${EXE}\\s+(?:global\\s+)?add\\b`, 'i'), NO_INSTALL],
   [/\bpip3?\s+install\b/i, NO_INSTALL],
   // command position only, so `grep curl docs/` and a commit message that mentions wget are not blocked
-  [/(?:^|[\n;&|({`])\s*(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|Start-BitsTransfer)(?:\.exe)?(?=\s|$)/i, NO_NETWORK],
-  [/\bgit\b[^\n;&|]{0,200}?\spush\b[^\n;&|]*\s(?:--force|-f\b|\+\w)/i, 'force push is not allowed'],
+  [new RegExp(`(?:^|[\\n;&|({\`])\\s*${WRAPPER}${EXE_PATH}(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|Start-BitsTransfer)(?:\\.exe)?(?=\\s|$)`, 'i'), NO_NETWORK],
 ];
+
+// Rules that need two or three words in order inside one command (split at ; & | and a newline). Each word is searched in what is left
+// after the one before, so the search is linear however long the command is and padding between the words does not help.
+const CHAINS = [
+  [[new RegExp(`\\bdotnet${EXE}\\s+add\\s`, 'i'), /(?:^|\s)package(?:\s|$)/i], NO_INSTALL],
+  [[/\bgit\b/i, /\spush\b/i, /\s(?:--force|-f\b|\+\w)/i], 'force push is not allowed'],
+  [[/\bgit\b/i, /\bcore\.hookspath\b/i], NO_HOOKS_PATH],
+];
+// `git commit -n` is --no-verify; the letters of a short flag group are checked as one word (`-anm`), outside quotes.
+const COMMIT_NO_VERIFY = [/\bgit\b/i, /\scommit\b/i, /\s-(?=[a-zA-Z]*n)[a-zA-Z]+(?=\s|$)/];
+
+function chainDenial(text, chains) {
+  for (const segment of text.split(/[\n;&|]+/)) {
+    for (const [words, reason] of chains) {
+      let rest = segment;
+      const hit = words.every((re) => {
+        const m = re.exec(rest);
+        if (m) rest = rest.slice(m.index + m[0].length);
+        return m;
+      });
+      if (hit) return reason;
+    }
+  }
+  return null;
+}
 
 const RULES = [
   '1. Build only from knowledge/ (user stories, data model, design, UI/UX, context, stack); if it does not answer something, record a question and stop.',
@@ -228,7 +255,8 @@ function preToolUse(input) {
       .replace(/[`\\^]\r?\n\s*/g, ' '); // a continued line is one command
     // The flag counts only outside quotes, so a commit message may mention it.
     const unquoted = command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
-    reason = SHELL_DENY.find(([re]) => re.test(command))?.[1] ?? (/(?:^|\s)--no-verify\b/i.test(unquoted) ? NO_VERIFY : null);
+    reason = SHELL_DENY.find(([re]) => re.test(command))?.[1] ?? chainDenial(command, CHAINS)
+      ?? (/(?:^|\s)--no-verify\b/i.test(unquoted) || chainDenial(unquoted, [[COMMIT_NO_VERIFY, NO_VERIFY]]) ? NO_VERIFY : null);
   }
   return { tool, reason, note };
 }
