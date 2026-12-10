@@ -807,7 +807,7 @@ test('storyContext says which ACs already have a test and lists the endpoints in
 
 test('usageSummary adds up the model calls of one chat, and returns null for a log with none', () => {
   const line = (type, data, timestamp = '2026-12-01T13:02:00.000Z') => JSON.stringify({ type, timestamp, data });
-  const call = (inputTokens, cacheReadTokens, outputTokens) => line('session.usage_record', { usage: { inputTokens, cacheReadTokens, outputTokens, model: 'claude-haiku-4.5' } });
+  const call = (inputTokens, cacheReadTokens, outputTokens) => line('session.usage_record', { usage: { inputTokens, cacheReadTokens, outputTokens, model: 'claude-haiku-4.5', cost: 0.33 } });
   const text = [
     line('session.start', { context: { cwd: 'C:/repo' } }), 'not json',
     line('user.message', { content: 'Plan story T-1\nplease' }),
@@ -815,7 +815,7 @@ test('usageSummary adds up the model calls of one chat, and returns null for a l
   ].join('\n');
   assert.deepEqual(usageSummary(text), {
     started: '2026-12-01T13:02:00.000Z', cwd: 'C:/repo', first: 'Plan story T-1 please', model: 'claude-haiku-4.5',
-    calls: 2, toolCalls: 1, firstInput: 48000, largestInput: 52000, totalInput: 100000, cached: 48000, output: 500,
+    calls: 2, credits: 0.66, toolCalls: 1, firstInput: 48000, largestInput: 52000, totalInput: 100000, cached: 48000, output: 500,
   });
   assert.equal(usageSummary(line('user.message', { content: 'hi' })), null);
 });
@@ -829,4 +829,19 @@ test('testRunState: an apply_patch call whose arguments are the patch text itsel
   assert.deepEqual(toolArgs('{"path":"a.cs"}'), { path: 'a.cs' });
   assert.deepEqual(toolArgs(patch), { input: patch });
   assert.deepEqual(toolArgs(null), {});
+});
+
+// --- one command at the start of a chat: every extra command is a paid model call ---
+
+test('storyContext gives the story hash and the result of the story check, so hash, backlog and lint-stories need not be run', () => {
+  const root = contextRepo();
+  const text = storyContext(root, config, 'CSX-1');
+  const hash = storyHash(readFileSync(join(root, 'knowledge/user-stories/CSX-1.md'), 'utf8'));
+  assert.ok(text.split('\n').includes(`Story hash: ${hash}`), 'the value plan-story writes into the plan');
+  assert.match(text, /^Story file: passes the story check$/m);
+  assert.match(text, /^Blocked by: CSX-2 \(draft\)$/m, 'what backlog would say about this story');
+  write(root, 'knowledge/user-stories/CSX-8.md', ctxStory('CSX-8').replace('## Out of scope\n- Deleting books\n\n', ''));
+  assert.match(storyContext(root, config, 'CSX-8'), /^Story file: FAIL STORY_\w+ .+$/m);
+  const brief = storyContext(root, config, 'CSX-1', { brief: true });
+  assert.doesNotMatch(brief, /^Story (hash|file):/m, 'not repeated with every message');
 });

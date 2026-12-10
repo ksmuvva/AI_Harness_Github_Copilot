@@ -1,37 +1,43 @@
 ---
 name: implement-story
-description: Implements an approved story plan one acceptance criterion at a time, test first, inside the files the plan lists. Use after plan-story has written memory/plans/<ID>.md, the plan has no open questions and the user has approved the plan. Also use to continue or fix work on a story that is already partly built.
+description: Implements an approved story plan test first, inside the files the plan lists: every test is written and seen to fail, then the code is written one acceptance criterion at a time. Use after plan-story has written memory/plans/<ID>.md, the plan has no open questions and the user has approved the plan. Also use to continue or fix work on a story that is already partly built.
 ---
 
 # Implement a story
 
 You are building the plan in `memory/plans/<ID>.md`, nothing more. Each acceptance criterion (AC) gets a test that fails first and then passes; that is the evidence the reviewer and the pull-request check rely on.
 
+Copilot charges the developer for every step you take, whatever its size. So this skill asks for few steps: one command at the start, one test run that fails, one that passes. Do several edits or several reads in one step wherever you can.
+
 ## Before you start
 
-Start with `node harness/check.mjs context <ID>`. It prints the story, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code and the state of its plan, in one go. Do not open a file to learn what this already told you. When you must read several files (instruction files, sources), read them together in one step: every step resends the whole chat.
+Run `node harness/check.mjs context <ID>` once; it is the only harness command you run before `pr` at the end. It prints the story in full, its dependencies and related stories, which ACs already have a test, the notes of finished stories it builds on, the data-model tables it lists, the endpoints already in the code, the state of its plan, the story hash and the result of the story check. Do not run another harness command to confirm a line it printed, and do not open a file to learn what it already told you. When you must read several files (the plan, instruction files, sources), read them together in one step.
 
-Check all six. If one fails, do not write code.
+Check all five against that output and the plan. If one fails, do not write code.
 
-1. The current branch is `story/<ID>...` and `knowledge/user-stories/<ID>.md` has `status: ready`.
-2. `memory/plans/<ID>.md` exists and its `story` is this ID. If not, use `plan-story`.
-3. The plan's `story-hash` equals the output of `node harness/check.mjs hash <ID>`. If not, the story changed after planning; use `story-change-impact`.
-4. "Questions" in the plan is `- (none)`.
+1. The current branch is `story/<ID>...` and the first line says `(status: ready)`.
+2. The `Plan:` line names `memory/plans/<ID>.md` and says `current`. `none yet`: use `plan-story`. `out of date`: the story changed after planning (the plan's `story-hash` no longer equals the `Story hash:` line); use `story-change-impact`.
+3. The `Plan:` line says `no open questions`.
+4. `Blocked by:` is `(none)`.
 5. The user has approved the plan in this conversation. If you cannot tell, ask.
-6. The story is not blocked: `node harness/check.mjs backlog` does not list it under "Blocked".
 
-## For each AC, in story order
+## Write every test first
 
-1. **Write the tests from the plan row**: the unit tests for the logic, and the integration test carrying the AC token so the check can find it:
-   - xUnit: `[Trait("AC", "CSX-123/AC1")]` on the test method
-   - Gherkin: tag `@CSX-123/AC1` on the scenario
-   - Playwright: in the title, `test('CSX-123/AC1 shows an error when the title is empty', ...)`
+Before any product code, write the tests of every plan row: the unit tests for the logic, and for each AC the integration test carrying the AC token so the check can find it:
 
-   Assert the observable result the AC states (status code, body, row, text on screen), not an internal detail.
-2. **Run it and see it fail for the expected reason**: the behaviour is missing. A compile error because the type you are about to write does not exist counts; a typo or a broken fixture does not. A test that passes before the code exists proves nothing, so fix the test. Quote the failing line in your message before you write the code; build first if the last build is older than the test.
-3. **Write the minimum code that makes it pass.** Use only tables and columns from the data model. Add nothing for later: no extra route, field, parameter, option or branch that this AC's test does not exercise.
-4. **Run the tests again, then the whole suite, unit and integration**, so earlier ACs still hold.
-5. Move to the next AC.
+- xUnit: `[Trait("AC", "CSX-123/AC1")]` on the test method
+- Gherkin: tag `@CSX-123/AC1` on the scenario
+- Playwright: in the title, `test('CSX-123/AC1 shows an error when the title is empty', ...)`
+
+Assert the observable result the AC states (status code, body, row, text on screen), not an internal detail.
+
+**Run the tests once and see every new test fail** for the expected reason: the behaviour is missing. A build that fails because the types you are about to write do not exist counts as that failure, and you do not add empty types only to see the tests fail one by one. A typo or a broken fixture does not count. A new test that passes before the code exists proves nothing, so fix the test. Quote the failing line, or the first build error, in your message before you write the code.
+
+## Then the code, AC by AC, in story order
+
+Write the minimum code that makes each AC's tests pass. Use only tables and columns from the data model. Add nothing for later: no extra route, field, parameter, option or branch that an AC's test does not exercise.
+
+**Do not run the tests after each AC**, and do not run one test or one project with a filter. When every AC is written, run the whole suite once, as "Finish" describes. If it is red, read the output, fix everything it names, and run it once more: a run after each small fix is a paid step each time. Never run the tests again when no file has changed since the last run.
 
 Follow the stack skills for the kind of file you are writing (`dotnet-minimal-api`, `efcore-postgres`, `postgres-schema`, `dotnet-testing`, `web-ui-accessibility`); they say how, the story says what.
 
@@ -76,7 +82,7 @@ Run these and read the output. Do not report a result you did not see.
 2. The web tests defined in `web/package.json`, if anything under `web/` changed. If `web/package.json` changed, also `npm audit --audit-level=high` in `web/`: the pipeline fails on a high or critical advisory, so pin a release of the allow-listed package that has none.
 3. `node harness/check.mjs pr` (add `--base main` if `origin/main` is not available locally). It must end with `PASS`.
 
-Run `dotnet test` and the web tests plain, with no `--verbosity` or `--logger` option: the default output names what failed, and long output is paid for again with every later step. Run them in sync mode and wait for them to finish. A change under `web/` needs the web tests (`npm test` in `web/`); `dotnet test` does not stand in for them, nor the other way round. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.
+Run `dotnet test` and the web tests plain, with no `--verbosity` or `--logger` option: the default output names what failed. Run them in sync mode and wait for them to finish. A change under `web/` needs the web tests (`npm test` in `web/`); `dotnet test` does not stand in for them, nor the other way round. The harness will not let you end your turn until both kinds of test exist, every acceptance criterion has one, and a test run after your last change passed; when it sends you back, do what its message says.
 
 If the check fails, fix the work, not the check:
 

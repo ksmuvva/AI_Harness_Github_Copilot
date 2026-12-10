@@ -46,6 +46,7 @@ Everything else the harness relies on is already the default in VS Code 1.148: h
 | Permissions (after your first message) | **Manual permissions**. Never **Allow all**. |
 | Mode (after your first message) | **Interactive**. Never **Autopilot**. |
 | The **Agent** picker in the chat box | Leave it as it is. |
+| The model picker | A model you chose, not **Auto**. See "Keep the cost down". |
 
 When Copilot asks to run a command, choose **Allow Once**. Start a new chat after you change a setting or a file under `.github/`.
 
@@ -112,16 +113,18 @@ Each folder has a README with the format. Everything is Markdown. Knowledge chan
 2. Create the branch from `main`: `git switch -c story/CSX-123-create-case main`
 3. In a new chat, send: `Plan story CSX-123`. Copilot writes `memory/plans/CSX-123.md` and stops.
 4. Review the plan. If it lists questions, get them answered by the story owner. Do not let Copilot guess.
-5. Start a **new chat** and send: `Implement story CSX-123`. The plan is on disk, so the new chat loses nothing and every step costs less. Copilot writes a failing test for each acceptance criterion, makes it pass, and leaves a note in `memory/notes/CSX-123.md` for later stories.
+5. Send: `Implement story CSX-123`, in the same chat, or in a new one if you come back later: the plan is on disk, so a new chat loses nothing. Copilot writes the tests for every acceptance criterion, sees them fail, writes the code until they pass, and leaves a note in `memory/notes/CSX-123.md` for later stories.
 6. Run `dotnet test` (every change needs unit tests and integration tests: the check fails with `TESTS_MISSING` without both, and both must pass on your machine) and `node harness/check.mjs pr`, then open a pull request to `main`. A story that changes the web client also needs a WCAG 2.2 AA scan in its Playwright tests (`A11Y_UNTESTED` without one). A package with a known high or critical vulnerability stops the build with `NU1903` or `NU1904`: upgrade it, or the package that pulls it in.
 7. After the merge, a code owner sets the story to `done`, which unblocks the stories that depend on it.
 
 ### Keep the cost down
 
-Copilot resends the whole chat with every step, so a story costs roughly *context size x steps*. `node harness/check.mjs usage` shows the tokens of each chat opened in this folder.
+Copilot charges credits per model call, at a rate set by the model and not by the size of the prompt. Every step Copilot takes (a read, an edit, a command) is one call. In the runs measured for this template, each call on one model cost the same whether the prompt was 35,000 tokens or 133,000: 0.33 credits on the cheapest model used, 1.00 on the models **Auto** chose. So a story costs *calls x rate*, and a shorter prompt saves nothing. `node harness/check.mjs usage` shows the credits and calls of each chat opened in this folder. These figures come from Copilot's own session log; the usage page of your plan on GitHub is the authority.
 
-- One chat per task: plan, implement and review each start in a new chat.
-- Your own VS Code profile is sent with every step too. In **Chat: Open Customizations**, switch off the skills, instructions and MCP servers you do not need for this project: in one measured set-up, 62 skills from the profile cost about 6,000 tokens on every step, more than the whole harness.
+- Choose the model yourself, in the model picker below the chat box, instead of Auto: the lowest-rate model that does the job. Planning and building one story measured 13 to 19 credits at rate 0.33, and 26 to 50 at rate 1.00.
+- Say everything in one message. Each follow-up starts another round of calls.
+- Do not ask Copilot to run the tests again or to double-check a result. The skills ask for one harness command at the start and two test runs per story; `dotnet test` and `node harness/check.mjs pr` cost nothing when you run them yourself in the terminal.
+- One story per chat; planning and building can share it. A long chat does not cost more per call, but Copilot starts to forget the early part of it. Review a story in a new chat, so the reviewer does not inherit the builder's reasoning.
 - Do not ask for verbose test output; the default says what failed.
 
 ## More

@@ -573,6 +573,11 @@ function tableText(root, config, name) {
   return null;
 }
 
+function storyFileLine(root, config, id) {
+  const found = lintStory(root, config, `${config.storyDir}/${id}.md`);
+  return found.length ? found.map((f) => `FAIL ${f.code} ${f.message}`).join('; ') : 'passes the story check';
+}
+
 // Everything about one story in one piece of text, for `check.mjs context` and the userPromptSubmitted hook.
 // brief leaves out tables, notes and other knowledge. null when the story file does not exist.
 export function storyContext(root, config, id, { brief = false, limit = 20000 } = {}) {
@@ -603,6 +608,8 @@ export function storyContext(root, config, id, { brief = false, limit = 20000 } 
     `Blocked by: ${waits.length ? waits.join(', ') : '(none)'}`,
     `Related (same tables, no dependency declared): ${relatedStories(stories, id).join(', ') || '(none)'}`,
     planLine,
+    // What `hash` and `lint-stories` would say, so a skill needs one command at the start and not three: every command is a paid model call.
+    ...(brief ? [] : [`Story hash: ${storyHash(raw)}`, `Story file: ${storyFileLine(root, config, id)}`]),
     ...testsSoFar(root, config, id, sec['acceptance criteria']),
     '', 'Story', part('story'),
     '', 'Acceptance criteria', part('acceptance criteria'),
@@ -685,6 +692,8 @@ export function usageSummary(eventsText) {
     first: String(events.find((e) => e.type === 'user.message')?.data?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
     model: String(usage[0].model ?? ''),
     calls: usage.length,
+    // Copilot charges a flat rate per model call that depends on the model, not on the size of the prompt.
+    credits: Math.round(sum('cost') * 100) / 100,
     toolCalls: events.filter((e) => e.type === 'tool.execution_start').length,
     firstInput: usage[0].inputTokens,
     largestInput: Math.max(...usage.map((u) => u.inputTokens)),
