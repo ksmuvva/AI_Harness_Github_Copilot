@@ -20,7 +20,7 @@ Versions are in `knowledge/stack.md`. Step-by-step help is in the `web-ui-access
 - WCAG 2.2 AA basics: text contrast at least 4.5:1 and 3:1 for controls and focus indicators; pointer targets at least 24 by 24 CSS pixels; meaning never carried by colour alone; images have `alt`; each page has one `<h1>`, a `<title>` and `lang`; layout reflows at 320 CSS pixels wide.
 - Render text as React children only. Never set raw HTML from a string. User-facing text is British English.
 - The Playwright tests are the web client's integration tests. The stack has no unit-test runner for the web client: keep logic out of components where the API can hold it, and if component logic needs unit tests, record a question (a runner must be allow-listed first).
-- Each AC that the UI satisfies has a Playwright test with the token in its title, for example `test('CSX-123/AC2 shows an error when the title is missing', ...)`, using role and label locators and an axe check.
+- Each AC that the UI satisfies has a Playwright test with the token in its title, for example `test('CSX-123/AC2 shows an error when the title is missing', ...)`, using role and label locators and an axe scan with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`, whose violations the test asserts to be none. The check fails with `A11Y_UNTESTED` when the web client changed and no web test of the story has that scan, and with `A11Y_WEAKENED` when a test switches off a rule or leaves part of the page out.
 
 ```tsx
 const id = useId();
